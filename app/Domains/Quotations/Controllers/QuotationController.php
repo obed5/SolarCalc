@@ -143,6 +143,20 @@ class QuotationController extends Controller
             ->with('success', 'Ligne retirée du devis.');
     }
 
+    public function syncDiagramBom(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorize('update', $quotation);
+        $added = $this->service->syncFromDiagramBom($quotation, $request->user());
+
+        return redirect()->route('quotations.show', $quotation)
+            ->with(
+                $added > 0 ? 'success' : 'warning',
+                $added > 0
+                    ? "{$added} poste(s) BOM & métrés câbles (+10% marge pose) importé(s) depuis les schémas du projet. Renseignez leurs prix unitaires si nécessaire."
+                    : 'Aucun nouveau poste ou métré câble à importer depuis les schémas.'
+            );
+    }
+
     public function destroy(Quotation $quotation): RedirectResponse
     {
         $this->authorize('delete', $quotation);

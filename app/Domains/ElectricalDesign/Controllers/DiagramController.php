@@ -104,6 +104,17 @@ class DiagramController extends Controller
             ->with('success', "Version v{$version->version_number} sauvegardée avec succès.");
     }
 
+    public function autoGenerate(Request $request, Project $project, Building $building, Diagram $diagram): RedirectResponse
+    {
+        abort_unless($building->project_id === $project->id && $diagram->building_id === $building->id, 404);
+        $this->authorize('update', $diagram);
+
+        $version = $this->service->generateSingleLineFromStudies($diagram, $request->user());
+
+        return redirect()->route('projects.buildings.diagrams.show', [$project, $building, $diagram])
+            ->with('success', "Schéma unifilaire v{$version->version_number} auto-généré depuis les études du bâtiment.");
+    }
+
     public function exportPdf(Request $request, Project $project, Building $building, Diagram $diagram): HttpResponse
     {
         abort_unless($building->project_id === $project->id && $diagram->building_id === $building->id, 404);

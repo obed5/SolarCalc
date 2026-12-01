@@ -139,6 +139,16 @@ export function exportDocumentToDxf(doc: DiagramDocument, canvasHeight = 760): s
         }
     }
 
+    // Multi-segment cable runs (architectural routing along walls)
+    for (const run of doc.cableRuns ?? []) {
+        for (let i = 1; i < run.points.length; i++) {
+            emitLine(run.layerId, run.points[i - 1].x, run.points[i - 1].y, run.points[i].x, run.points[i].y);
+        }
+        if (run.points.length > 0 && (run.label || run.cableSpec)) {
+            emitText(run.layerId, run.points[0].x, run.points[0].y - 6, 7, run.label || run.cableSpec);
+        }
+    }
+
     // Annotations
     for (const ann of doc.annotations) {
         emitText(ann.layerId, ann.x, ann.y, ann.fontSize, ann.text);

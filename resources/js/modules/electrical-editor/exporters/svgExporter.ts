@@ -1,4 +1,4 @@
-import { computeOrthogonalPoints, getPortWorldPosition, roomAreaSqMeters, wallLengthMeters } from '../core/engine';
+import { cableRunLengthMeters, computeOrthogonalPoints, getPortWorldPosition, roomAreaSqMeters, wallLengthMeters } from '../core/engine';
 import type { DiagramDocument } from '../core/types';
 import { getSymbolDefinition } from '../symbols/iecLibrary';
 
@@ -24,8 +24,12 @@ export function exportDocumentToSvg(doc: DiagramDocument, width = 1200, height =
         parts.push('<g id="layer-arch">');
         const underlay = doc.architecture.underlay;
         if (underlay && underlay.visible && underlay.includeInExport) {
+            const rot = underlay.rotationDeg ?? 0;
+            const ucx = underlay.x + underlay.width / 2;
+            const ucy = underlay.y + underlay.height / 2;
+            const transformAttr = rot ? ` transform="rotate(${rot} ${ucx} ${ucy})"` : '';
             parts.push(
-                `<image href="${escapeXml(underlay.url)}" x="${underlay.x}" y="${underlay.y}" width="${underlay.width}" height="${underlay.height}" opacity="${underlay.opacity}" preserveAspectRatio="xMidYMid meet"/>`
+                `<image href="${escapeXml(underlay.url)}" x="${underlay.x}" y="${underlay.y}" width="${underlay.width}" height="${underlay.height}" opacity="${underlay.opacity}" preserveAspectRatio="xMidYMid meet"${transformAttr}/>`
             );
         }
         const vec = doc.architecture.importedVectors;
@@ -64,7 +68,7 @@ export function exportDocumentToSvg(doc: DiagramDocument, width = 1200, height =
         parts.push('</g>');
     }
 
-    // 2. Wires
+    // 2. Wires & Multi-segment cable runs
     parts.push('<g id="layer-wires">');
     for (const wire of doc.wires) {
         if (!visibleLayerIds.has(wire.layerId)) continue;
@@ -85,6 +89,15 @@ export function exportDocumentToSvg(doc: DiagramDocument, width = 1200, height =
             const mid = pts[1];
             parts.push(`<text x="${mid.x + 4}" y="${(pts[1].y + pts[2].y) / 2}" font-size="8" fill="#475569">${escapeXml(wire.cableSpec)}</text>`);
         }
+    }
+    for (const run of doc.cableRuns ?? []) {
+        if (!visibleLayerIds.has(run.layerId) || run.points.length < 2) continue;
+        const poly = run.points.map((p) => `${p.x},${p.y}`).join(' ');
+        const color = run.domain === 'DC' ? '#d97706' : run.domain === 'PE' ? '#15803d' : run.domain === 'CONTROL' ? '#7c3aed' : '#0284c7';
+        parts.push(`<polyline points="${poly}" fill="none" stroke="${color}" stroke-width="2.2" stroke-dasharray="6,3"/>`);
+        const midPt = run.points[Math.floor(run.points.length / 2)];
+        const m = cableRunLengthMeters(run, ppm);
+        parts.push(`<text x="${midPt.x + 5}" y="${midPt.y - 5}" font-size="8.5" fill="${color}" font-weight="600">${escapeXml(run.label || run.cableSpec)} (${m} m)</text>`);
     }
     parts.push('</g>');
 
@@ -123,7 +136,7 @@ export function exportDocumentToSvg(doc: DiagramDocument, width = 1200, height =
     }
 
     // 5. IEC Title Block Cartouche
-    parts.push(`<g id="title-block">`);
+    parts.push('<g id="title-block">');
     parts.push(`<rect x="${width - 340}" y="${height - 68}" width="330" height="58" fill="#f8fafc" stroke="#0f172a" stroke-width="1.2"/>`);
     parts.push(`<text x="${width - 330}" y="${height - 48}" font-size="11" font-weight="700" fill="#0f172a">SolarCalc — ${escapeXml(doc.metadata.title)}</text>`);
     parts.push(`<text x="${width - 330}" y="${height - 32}" font-size="9" fill="#475569">Norme: ${escapeXml(doc.metadata.standard)} | Mode: ${escapeXml(doc.mode)} | Échelle: ${escapeXml(doc.metadata.scale)}</text>`);

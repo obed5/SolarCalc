@@ -1,6 +1,6 @@
 # SolarCalc — Suivi d'Avancement (`PROGRESS.md`)
 
-> Dernière mise à jour : 2026-11-30  
+> Dernière mise à jour : 2026-12-01  
 > Stack validée : **Laravel 13 · PHP 8.3 · React 19 · TypeScript · Inertia 3 · Tailwind CSS 4 · Vite 8 · MySQL 8.4**
 
 ---
@@ -44,3 +44,4 @@
 - **[2026-11-30] Phase 5.5 terminée** : Import de plans d'architectes (**PDF** multi-pages via `pdfjs-dist`, **PNG/JPG/WebP/SVG** en fond de plan opacité réglable avec stockage privé isolé par organisation et incrustation PDF, **DXF ASCII** vectoriel `LINE`/`LWPOLYLINE`/`CIRCLE`/`TEXT`) + outil de **calibration d'échelle 2 points** calculant murs, surfaces et métrés câbles en mètres réels (`vitest` 5/5, `Phase5ElectricalEditorTest` 3/3 verts).
 - **[2026-11-30] Phases 6, 7 & 8 terminées** : `HourlySimulationEngine` (24h & 8760h conservatif), Devis bi-devise USD/CDF avec auto-BOM, Rapports PDF consolidés (Dompdf), Administration complète (organisation, taux, normes IEC, utilisateurs RBAC, journal d'activité, sauvegardes MySQL ZIP + SHA-256), suite complète **28 tests PHPUnit (160 assertions)** + **5 tests Vitest** + `tsc` + build Vite 8 verts, et documentation complète d'installation locale & déploiement VPS (`docs/INSTALLATION.md`, `docs/DEPLOYMENT_VPS.md`).
 - **[2026-12-01] Pack 1 (Finition v1.0 & Performance) terminé** : Code-splitting Inertia/Vite 8 (bundle initial `app.js` réduit de **75 %** : 447 Ko → 113,6 Ko gzip), sélecteur visuel de profil horaire 24 h + édition complète Appareils, Projets, Bâtiments, Circuits IEC, Catalogue (+ upload/téléchargement sécurisé de fiches techniques PDF), gestion complète utilisateurs/rôles/activation/mot de passe en Administration (`php artisan test` : **31 passed / 177 assertions**, `vitest` : 5/5, `tsc` : 0 erreur).
+- **[2026-12-01] Pack 2 (Éditeur CAO & Plans Pro) terminé** : Outil polyligne multi-segments **Gaine / Câble** (`cable_run`) suivant les murs avec métré calibré en mètres réels (`cableTotals`) et export SVG/DXF, **auto-génération 1 clic** du schéma unifilaire IEC à partir des études du bâtiment (`pv_sizing`, `battery_sizing`, `compatibility`, `electrical_circuits`) en version immuable, **synchronisation 1 clic BOM + métrés câbles (+10 % marge de pose)** des schémas vers les Devis USD/CDF, et contrôles fins du fond de plan (**X**, **Y**, **largeur** proportionnelle, **rotation 90°**). Vérifié : `php artisan test` **32 passed (187 assertions)**, `vitest` **6 passed (6)**, `tsc --noEmit` 0 erreur, build Vite 8 vert.

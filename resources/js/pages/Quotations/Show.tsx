@@ -1,6 +1,6 @@
 import React from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, DraftingCompass, Plus, Save, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, InputField, SelectField } from '@/components/ui/Primitives';
 import { routeUrl } from '@/lib/ziggy';
@@ -90,12 +90,22 @@ export default function QuotationShow({
             title={`${quotation.reference} — ${quotation.title}`}
             subtitle={`Client : ${quotation.client?.name ?? '—'} · Projet : ${quotation.project?.reference ?? ''}`}
             actions={
-                <Link href={routeUrl('quotations.index')}>
-                    <Button variant="secondary" size="sm">
-                        <ArrowLeft className="h-3.5 w-3.5" />
-                        Tous les devis
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="accent"
+                        size="sm"
+                        onClick={() => router.post(routeUrl('quotations.sync-diagram-bom', quotation.id))}
+                    >
+                        <DraftingCompass className="h-3.5 w-3.5" />
+                        Importer BOM & métrés schémas
                     </Button>
-                </Link>
+                    <Link href={routeUrl('quotations.index')}>
+                        <Button variant="secondary" size="sm">
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            Tous les devis
+                        </Button>
+                    </Link>
+                </div>
             }
         >
             <Head title={quotation.reference} />

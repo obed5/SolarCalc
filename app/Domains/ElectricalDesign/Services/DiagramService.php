@@ -8,6 +8,7 @@ use App\Domains\Administration\Services\ActivityLogger;
 use App\Domains\Buildings\Models\Building;
 use App\Domains\ElectricalDesign\Models\Diagram;
 use App\Domains\ElectricalDesign\Models\DiagramVersion;
+use App\Domains\SolarSizing\Models\CalculationRun;
 use App\Models\User;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -194,6 +195,131 @@ HTML;
         $dompdf->render();
 
         return $dompdf->output();
+    }
+
+    /**
+     * Auto-generates an IEC single-line diagram from the building's current PV, Battery, Compatibility
+     * and Electrical calculation runs, saving it as a new version while preserving prior versions.
+     */
+    public function generateSingleLineFromStudies(Diagram $diagram, User $actor): DiagramVersion
+    {
+        $building = $diagram->building()->with('electricalCircuits')->firstOrFail();
+
+        $runs = CalculationRun::where('building_id', $building->id)
+            ->where('is_current', true)
+            ->get()
+            ->keyBy('module_type');
+
+        $pvOut = $runs->get('pv_sizing')?->outputs_json ?? [];
+        $batOut = $runs->get('battery_sizing')?->outputs_json ?? [];
+        $compOut = $runs->get('compatibility')?->outputs_json ?? [];
+
+        $pvLabel = ! empty($pvOut['installed_pv_kwp'])
+            ? sprintf('%s kWc (%s pan.)', $pvOut['installed_pv_kwp'], $pvOut['panel_count'] ?? '?')
+            : 'Champ PV (à dimensionner)';
+        $batLabel = ! empty($batOut['installed_energy_kwh'])
+            ? sprintf('%s kWh / %sV (%sS×%sP)', $batOut['installed_energy_kwh'], $batOut['bus_voltage_v'] ?? 48, $batOut['series_count'] ?? 1, $batOut['parallel_strings'] ?? 1)
+            : 'Parc Batteries';
+        $invLabel = sprintf('Onduleur %s %sV', $building->phase_type === 'three_phase' ? '3P' : '1P', $building->nominal_voltage_v);
+        $acDomain = $building->phase_type === 'three_phase' ? 'AC_3P' : 'AC_1P';
+
+        $nodes = [
+            ['id' => 'n_pv1', 'symbolType' => 'pv_array', 'designation' => 'PV1', 'label' => $pvLabel, 'x' => 60, 'y' => 120, 'rotation' => 0, 'layerId' => 'layer-pv', 'props' => ['power' => $pvLabel, 'voc_cold' => isset($compOut['voc_cold_string_v']) ? $compOut['voc_cold_string_v'].' V' : '—']],
+            ['id' => 'n_f1', 'symbolType' => 'dc_fuse', 'designation' => 'F1', 'label' => 'Fusible gPV', 'x' => 200, 'y' => 120, 'rotation' => 0, 'layerId' => 'layer-pv', 'props' => ['rating' => '15A gPV 1000Vdc']],
+            ['id' => 'n_qs1', 'symbolType' => 'dc_isolator', 'designation' => 'QS1', 'label' => 'Sectionneur DC', 'x' => 300, 'y' => 120, 'rotation' => 0, 'layerId' => 'layer-pv', 'props' => ['rating' => '32A 1000Vdc']],
+            ['id' => 'n_spd1', 'symbolType' => 'dc_spd', 'designation' => 'SPD1', 'label' => 'Parafoudre DC', 'x' => 305, 'y' => 220, 'rotation' => 0, 'layerId' => 'layer-pv', 'props' => ['type' => 'Type 2 DC']],
+            ['id' => 'n_pe1', 'symbolType' => 'earth', 'designation' => 'PE1', 'label' => 'Terre '.$building->earthing_system, 'x' => 310, 'y' => 320, 'rotation' => 0, 'layerId' => 'layer-elec', 'props' => ['regime' => $building->earthing_system]],
+            ['id' => 'n_inv1', 'symbolType' => 'inverter', 'designation' => 'INV1', 'label' => $invLabel, 'x' => 440, 'y' => 120, 'rotation' => 0, 'layerId' => 'layer-pv', 'props' => ['spec' => $invLabel]],
+            ['id' => 'n_bat1', 'symbolType' => 'battery', 'designation' => 'BAT1', 'label' => $batLabel, 'x' => 445, 'y' => 260, 'rotation' => 0, 'layerId' => 'layer-pv', 'props' => ['capacity' => $batLabel]],
+            ['id' => 'n_q1', 'symbolType' => 'breaker', 'designation' => 'Q1', 'label' => 'Disjoncteur Général AC', 'x' => 600, 'y' => 135, 'rotation' => 0, 'layerId' => 'layer-elec', 'props' => ['rating' => 'Disj. Principal AC']],
+            ['id' => 'n_tgbt', 'symbolType' => 'busbar', 'designation' => 'TGBT1', 'label' => 'TGBT '.$building->code, 'x' => 720, 'y' => 135, 'rotation' => 0, 'layerId' => 'layer-elec', 'props' => ['voltage' => $building->nominal_voltage_v.'V / '.$building->frequency_hz.'Hz']],
+        ];
+
+        $wires = [
+            ['id' => 'w_pv_f', 'fromNodeId' => 'n_pv1', 'fromPortId' => 'dc_plus', 'toNodeId' => 'n_f1', 'toPortId' => 'in', 'layerId' => 'layer-pv', 'domain' => 'DC', 'cableSpec' => '2x6 mm² H1Z2Z2-K', 'label' => 'PV DC'],
+            ['id' => 'w_f_qs', 'fromNodeId' => 'n_f1', 'fromPortId' => 'out', 'toNodeId' => 'n_qs1', 'toPortId' => 'in', 'layerId' => 'layer-pv', 'domain' => 'DC', 'cableSpec' => '2x6 mm² H1Z2Z2-K', 'label' => ''],
+            ['id' => 'w_qs_inv', 'fromNodeId' => 'n_qs1', 'fromPortId' => 'out', 'toNodeId' => 'n_inv1', 'toPortId' => 'pv_in', 'layerId' => 'layer-pv', 'domain' => 'DC', 'cableSpec' => '2x6 mm² H1Z2Z2-K', 'label' => ''],
+            ['id' => 'w_qs_spd', 'fromNodeId' => 'n_qs1', 'fromPortId' => 'out', 'toNodeId' => 'n_spd1', 'toPortId' => 'in', 'layerId' => 'layer-pv', 'domain' => 'DC', 'cableSpec' => '1x6 mm² Cu', 'label' => ''],
+            ['id' => 'w_spd_pe', 'fromNodeId' => 'n_spd1', 'fromPortId' => 'pe', 'toNodeId' => 'n_pe1', 'toPortId' => 'pe', 'layerId' => 'layer-elec', 'domain' => 'PE', 'cableSpec' => '1x16 mm² V/J', 'label' => 'PE'],
+            ['id' => 'w_inv_bat', 'fromNodeId' => 'n_inv1', 'fromPortId' => 'bat_in', 'toNodeId' => 'n_bat1', 'toPortId' => 'dc_bus', 'layerId' => 'layer-pv', 'domain' => 'DC', 'cableSpec' => '2x50 mm² Cu', 'label' => 'Bus BAT'],
+            ['id' => 'w_inv_q1', 'fromNodeId' => 'n_inv1', 'fromPortId' => 'ac_out', 'toNodeId' => 'n_q1', 'toPortId' => 'in', 'layerId' => 'layer-elec', 'domain' => $acDomain, 'cableSpec' => '5G10 mm² Cu XLPE', 'label' => 'AC OUT'],
+            ['id' => 'w_q1_tgbt', 'fromNodeId' => 'n_q1', 'fromPortId' => 'out', 'toNodeId' => 'n_tgbt', 'toPortId' => 'in', 'layerId' => 'layer-elec', 'domain' => $acDomain, 'cableSpec' => '5G10 mm² Cu XLPE', 'label' => ''],
+        ];
+
+        $annotations = [
+            ['id' => 'ann_title', 'x' => 60, 'y' => 50, 'text' => sprintf('SYNOPTIQUE UNIFILAIRE AUTO-GÉNÉRÉ — %s (%s) | PV: %s | BAT: %s', $building->code, $building->name, $pvLabel, $batLabel), 'layerId' => 'layer-ann', 'fontSize' => 12],
+        ];
+
+        // Add building calculated electrical circuits as outgoing feeders from TGBT
+        $breakerIdx = 2;
+        $yOffset = 240;
+        foreach ($building->electricalCircuits->take(6) as $circuit) {
+            if ($circuit->phase_assignment === 'DC') {
+                continue;
+            }
+            $nodeId = 'n_cir_'.$circuit->id;
+            $sec = $circuit->calculated_section_mm2 ? "{$circuit->calculated_section_mm2} mm² {$circuit->conductor_material}" : "2.5 mm² {$circuit->conductor_material}";
+            $vdrop = $circuit->calculated_vdrop_pct !== null ? "ΔU {$circuit->calculated_vdrop_pct}%" : '';
+            $nodes[] = [
+                'id' => $nodeId,
+                'symbolType' => 'breaker',
+                'designation' => 'Q'.$breakerIdx++,
+                'label' => "{$circuit->code} — {$circuit->name}",
+                'x' => 760,
+                'y' => $yOffset,
+                'rotation' => 0,
+                'layerId' => 'layer-elec',
+                'props' => [
+                    'circuit' => $circuit->code,
+                    'section' => $sec,
+                    'current' => $circuit->calculated_current_a ? $circuit->calculated_current_a.' A' : '—',
+                    'vdrop' => $vdrop,
+                ],
+            ];
+            $wires[] = [
+                'id' => 'w_tgbt_'.$circuit->id,
+                'fromNodeId' => 'n_tgbt',
+                'fromPortId' => $breakerIdx % 2 === 0 ? 'd1' : 'd2',
+                'toNodeId' => $nodeId,
+                'toPortId' => 'in',
+                'layerId' => 'layer-elec',
+                'domain' => $circuit->phase_assignment === 'L1L2L3' ? 'AC_3P' : 'AC_1P',
+                'cableSpec' => "{$sec} ({$circuit->length_m} m)",
+                'label' => $circuit->code,
+            ];
+            $annotations[] = [
+                'id' => 'ann_cir_'.$circuit->id,
+                'x' => 840,
+                'y' => $yOffset + 24,
+                'text' => trim("{$circuit->code} {$circuit->name} · {$circuit->power_w} W · {$sec} · {$vdrop}"),
+                'layerId' => 'layer-ann',
+                'fontSize' => 10,
+            ];
+            $yOffset += 70;
+        }
+
+        $doc = $this->defaultDocument($diagram->title, 'single_line');
+        $doc['nodes'] = $nodes;
+        $doc['wires'] = $wires;
+        $doc['cableRuns'] = [];
+        $doc['annotations'] = $annotations;
+
+        $bom = [];
+        $counts = [];
+        foreach ($nodes as $n) {
+            $counts[$n['symbolType']] = ($counts[$n['symbolType']] ?? 0) + 1;
+        }
+        foreach ($counts as $symType => $qty) {
+            $bom[] = ['symbolType' => $symType, 'name' => $symType, 'quantity' => $qty];
+        }
+
+        return $this->saveNewVersion($diagram, [
+            'schema_version' => '1.0',
+            'document_json' => $doc,
+            'netlist_json' => ['connections' => count($wires), 'cableTotals' => [], 'warnings' => []],
+            'bom_extract_json' => $bom,
+            'change_note' => 'Auto-généré depuis les études PV / Batteries / Circuits du bâtiment',
+        ], $actor);
     }
 
     /** @return array<string, mixed> */

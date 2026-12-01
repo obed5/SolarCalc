@@ -73,6 +73,7 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         Route::post('/{building}/diagrams', [DiagramController::class, 'store'])->name('diagrams.store');
         Route::get('/{building}/diagrams/{diagram}', [DiagramController::class, 'show'])->name('diagrams.show');
         Route::post('/{building}/diagrams/{diagram}/versions', [DiagramController::class, 'saveVersion'])->name('diagrams.versions.store');
+        Route::post('/{building}/diagrams/{diagram}/auto-generate', [DiagramController::class, 'autoGenerate'])->name('diagrams.auto-generate');
         Route::post('/{building}/diagrams/{diagram}/underlay', [DiagramController::class, 'uploadUnderlay'])->name('diagrams.underlay.store');
         Route::get('/{building}/diagrams/{diagram}/underlay', [DiagramController::class, 'showUnderlay'])->name('diagrams.underlay.show');
         Route::get('/{building}/diagrams/{diagram}/export/pdf', [DiagramController::class, 'exportPdf'])->name('diagrams.export.pdf');
@@ -85,6 +86,7 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
     Route::get('/quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
     Route::put('/quotations/{quotation}', [QuotationController::class, 'update'])->name('quotations.update');
     Route::post('/quotations/{quotation}/items', [QuotationController::class, 'addItem'])->name('quotations.items.store');
+    Route::post('/quotations/{quotation}/sync-diagram-bom', [QuotationController::class, 'syncDiagramBom'])->name('quotations.sync-diagram-bom');
     Route::delete('/quotations/{quotation}/items/{item}', [QuotationController::class, 'removeItem'])->name('quotations.items.destroy');
     Route::delete('/quotations/{quotation}', [QuotationController::class, 'destroy'])->name('quotations.destroy');
 

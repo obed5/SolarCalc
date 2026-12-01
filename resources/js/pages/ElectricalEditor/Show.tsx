@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, History } from 'lucide-react';
+import { ArrowLeft, History, Sparkles } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button } from '@/components/ui/Primitives';
 import ElectricalEditor, { type SavePayload } from '@/modules/electrical-editor/components/ElectricalEditor';
@@ -92,6 +92,21 @@ export default function ElectricalEditorShow({
                             ))}
                         </select>
                     </div>
+                    {canEdit && (
+                        <Button
+                            variant="accent"
+                            size="sm"
+                            onClick={() => {
+                                if (!window.confirm('Générer une nouvelle version du schéma unifilaire depuis les études PV, Batteries et Circuits du bâtiment ? (Les versions précédentes restent sauvegardées.)')) {
+                                    return;
+                                }
+                                router.post(routeUrl('projects.buildings.diagrams.auto-generate', [project.id, building.id, diagram.id]));
+                            }}
+                        >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Auto-générer unifilaire
+                        </Button>
+                    )}
                     <Badge tone="blue">{diagram.diagram_type}</Badge>
                     <Link href={routeUrl('projects.buildings.diagrams.index', [project.id, building.id])}>
                         <Button variant="secondary" size="sm">

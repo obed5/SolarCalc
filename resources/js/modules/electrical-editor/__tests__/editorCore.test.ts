@@ -3,6 +3,7 @@ import {
     addNodeToDocument,
     alignSelectedNodes,
     buildNetlistAndValidate,
+    cableRunLengthMeters,
     computeCalibratedPixelsPerMeter,
     connectNodePorts,
     createEmptyDocument,
@@ -146,5 +147,33 @@ describe('electrical-editor pure core', () => {
         expect(imported.vectors.lines.length).toBe(5); // 1 LINE + 4 closed LWPOLYLINE edges
         expect(imported.vectors.texts[0].text).toBe('SEJOUR');
         expect(imported.entityCount).toBe(6);
+    });
+
+    it('calculates calibrated multi-segment cable run lengths, totals and SVG/DXF export', () => {
+        const doc = createEmptyDocument('architectural_plan', 'Plan Appartement');
+        doc.architecture.pixelsPerMeter = 50; // 50px = 1m
+        doc.cableRuns.push({
+            id: 'cr1',
+            label: 'Prises Séjour',
+            cableSpec: '3G2.5 mm² Cu XLPE',
+            domain: 'AC_1P',
+            layerId: 'layer-elec',
+            points: [
+                { x: 0, y: 0 },
+                { x: 250, y: 0 },   // 5m
+                { x: 250, y: 150 }, // 3m -> total 8m
+            ],
+        });
+
+        expect(cableRunLengthMeters(doc.cableRuns[0], 50)).toBe(8);
+        const netlist = buildNetlistAndValidate(doc);
+        expect(netlist.cableTotals).toHaveLength(1);
+        expect(netlist.cableTotals[0].totalMeters).toBe(8);
+
+        const svg = exportDocumentToSvg(doc);
+        expect(svg).toContain('Prises Séjour (8 m)');
+
+        const dxf = exportDocumentToDxf(doc);
+        expect(dxf).toContain('Prises Séjour');
     });
 });

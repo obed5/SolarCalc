@@ -114,10 +114,27 @@ export interface UnderlayConfig {
     y: number;
     width: number;
     height: number;
+    rotationDeg?: 0 | 90 | 180 | 270;
     opacity: number; // 0.1 .. 1.0
     visible: boolean;
     locked: boolean;
     includeInExport: boolean;
+}
+
+export interface CableRunPath {
+    id: string;
+    label: string;
+    cableSpec: string;
+    domain: ElectricalDomain;
+    layerId: string;
+    points: Array<{ x: number; y: number }>;
+}
+
+export interface CableLengthSummaryRow {
+    cableSpec: string;
+    domain: ElectricalDomain;
+    totalMeters: number;
+    segmentsCount: number;
 }
 
 export interface ImportedVectors {
@@ -153,6 +170,7 @@ export interface DiagramDocument {
     layers: Layer[];
     nodes: SchematicNode[];
     wires: WireConnection[];
+    cableRuns: CableRunPath[];
     annotations: AnnotationItem[];
     architecture: ArchitectureData;
 }
@@ -172,7 +190,9 @@ export interface NetlistReport {
         domain: ElectricalDomain;
         cableSpec: string;
         lengthPx: number;
+        lengthM: number;
     }>;
+    cableTotals: CableLengthSummaryRow[];
     warnings: NetlistWarning[];
 }
 

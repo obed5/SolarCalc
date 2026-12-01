@@ -1,6 +1,8 @@
 import { getSymbolDefinition } from '../symbols/iecLibrary';
 import type {
     BomRow,
+    CableLengthSummaryRow,
+    CableRunPath,
     DiagramDocument,
     DiagramMode,
     ElectricalDomain,
@@ -46,6 +48,7 @@ export function createEmptyDocument(mode: DiagramMode, title: string): DiagramDo
         ],
         nodes: [],
         wires: [],
+        cableRuns: [],
         annotations: [],
         architecture: {
             pixelsPerMeter: PIXELS_PER_METER,
@@ -67,6 +70,7 @@ export function normalizeDocument(raw: Partial<DiagramDocument>, fallbackTitle =
         layers: Array.isArray(raw.layers) && raw.layers.length > 0 ? raw.layers : base.layers,
         nodes: Array.isArray(raw.nodes) ? raw.nodes : [],
         wires: Array.isArray(raw.wires) ? raw.wires : [],
+        cableRuns: Array.isArray(raw.cableRuns) ? raw.cableRuns : [],
         annotations: Array.isArray(raw.annotations) ? raw.annotations : [],
         architecture: {
             pixelsPerMeter:
@@ -261,9 +265,36 @@ export function computeCalibratedPixelsPerMeter(
     return Math.round((pxDist / realDistanceMeters) * 1000) / 1000;
 }
 
+export function cableRunLengthMeters(run: CableRunPath, pixelsPerMeter = PIXELS_PER_METER): number {
+    let totalPx = 0;
+    for (let i = 1; i < run.points.length; i++) {
+        totalPx += Math.hypot(run.points[i].x - run.points[i - 1].x, run.points[i].y - run.points[i - 1].y);
+    }
+    return Math.round((totalPx / Math.max(0.1, pixelsPerMeter)) * 100) / 100;
+}
+
 export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
     const connections: NetlistReport['connections'] = [];
     const warnings: NetlistWarning[] = [];
+    const cableMap = new Map<string, CableLengthSummaryRow>();
+    const ppm = Math.max(0.1, doc.architecture.pixelsPerMeter || PIXELS_PER_METER);
+
+    const addCableMetric = (spec: string, domain: ElectricalDomain, meters: number) => {
+        const cleanSpec = spec.trim() || `Câble ${domain}`;
+        const key = `${domain}::${cleanSpec}`;
+        const existing = cableMap.get(key);
+        if (existing) {
+            existing.totalMeters = Math.round((existing.totalMeters + meters) * 100) / 100;
+            existing.segmentsCount += 1;
+        } else {
+            cableMap.set(key, {
+                cableSpec: cleanSpec,
+                domain,
+                totalMeters: Math.round(meters * 100) / 100,
+                segmentsCount: 1,
+            });
+        }
+    };
 
     const nodeMap = new Map(doc.nodes.map((n) => [n.id, n]));
 
@@ -285,7 +316,6 @@ export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
         const toPort = toDef?.ports.find((p) => p.id === wire.toPortId);
 
         if (fromPort && toPort) {
-            // Check electrical domain compatibility (e.g. DC connected to AC or PE connected to active phase)
             const pair = new Set([fromPort.domain, toPort.domain]);
             const isAcMix = pair.has('AC_1P') && pair.has('AC_3P') && pair.size === 2;
             if (fromPort.domain !== toPort.domain && !isAcMix) {
@@ -303,6 +333,7 @@ export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
             for (let i = 1; i < pts.length; i++) {
                 lengthPx += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
             }
+            const lengthM = Math.round((lengthPx / ppm) * 100) / 100;
 
             connections.push({
                 wireId: wire.id,
@@ -311,11 +342,24 @@ export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
                 domain: wire.domain,
                 cableSpec: wire.cableSpec,
                 lengthPx: Math.round(lengthPx),
+                lengthM,
             });
+            addCableMetric(wire.cableSpec, wire.domain, lengthM);
         }
     }
 
-    return { connections, warnings };
+    for (const run of doc.cableRuns ?? []) {
+        const meters = cableRunLengthMeters(run, ppm);
+        if (meters > 0) {
+            addCableMetric(run.cableSpec, run.domain, meters);
+        }
+    }
+
+    return {
+        connections,
+        cableTotals: Array.from(cableMap.values()),
+        warnings,
+    };
 }
 
 export function extractBom(doc: DiagramDocument): BomRow[] {

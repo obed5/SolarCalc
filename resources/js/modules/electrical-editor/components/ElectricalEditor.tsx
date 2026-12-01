@@ -32,6 +32,7 @@ import {
     addNodeToDocument,
     alignSelectedNodes,
     buildNetlistAndValidate,
+    cableRunLengthMeters,
     computeCalibratedPixelsPerMeter,
     computeOrthogonalPoints,
     connectNodePorts,
@@ -44,14 +45,14 @@ import {
     uid,
     wallLengthMeters,
 } from '../core/engine';
-import type { DiagramDocument, SchematicNode } from '../core/types';
+import type { DiagramDocument, ElectricalDomain, SchematicNode } from '../core/types';
 import { exportDocumentToDxf } from '../exporters/dxfExporter';
 import { exportDocumentToSvg } from '../exporters/svgExporter';
 import { parseDxfToImportedVectors } from '../importers/dxfImporter';
 import { inspectPdfPageCount, renderPdfPageToPngFile } from '../importers/pdfImporter';
 import { getSymbolDefinition, IEC_SYMBOL_LIBRARY } from '../symbols/iecLibrary';
 
-type EditorTool = 'select' | 'wire' | 'wall' | 'room' | 'door' | 'window' | 'annotation' | 'calibrate';
+type EditorTool = 'select' | 'wire' | 'cable_run' | 'wall' | 'room' | 'door' | 'window' | 'annotation' | 'calibrate';
 
 export interface SavePayload {
     document_json: DiagramDocument;
@@ -96,6 +97,8 @@ export default function ElectricalEditor({
     const [showGrid, setShowGrid] = useState(true);
     const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
     const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
+    const [selectedCableRunId, setSelectedCableRunId] = useState<string | null>(null);
+    const [draftCablePoints, setDraftCablePoints] = useState<Array<{ x: number; y: number }>>([]);
     const [activeCategory, setActiveCategory] = useState<string>(
         initialDocument.mode === 'architectural_plan' ? 'architectural' : 'pv'
     );
@@ -144,6 +147,31 @@ export default function ElectricalEditor({
     const selectedNode: SchematicNode | undefined =
         selectedNodeIds.length === 1 ? nodeMap.get(selectedNodeIds[0]) : undefined;
     const selectedWire = selectedWireId ? doc.wires.find((w) => w.id === selectedWireId) : undefined;
+    const selectedCableRun = selectedCableRunId ? (doc.cableRuns ?? []).find((c) => c.id === selectedCableRunId) : undefined;
+
+    const finalizeCableRun = () => {
+        if (draftCablePoints.length < 2) {
+            setDraftCablePoints([]);
+            return;
+        }
+        const label = window.prompt('Nom / Circuit de ce cheminement câble (ex. Circuit Prises Séjour) :', `Gaine ${(doc.cableRuns?.length ?? 0) + 1}`) ?? '';
+        const spec = window.prompt('Section / Type de câble :', '3G2.5 mm² Cu XLPE') ?? '3G2.5 mm² Cu XLPE';
+        const run = {
+            id: uid('crun'),
+            label,
+            cableSpec: spec,
+            domain: 'AC_1P' as ElectricalDomain,
+            layerId: 'layer-elec',
+            points: draftCablePoints,
+        };
+        commitDoc({
+            ...doc,
+            cableRuns: [...(doc.cableRuns ?? []), run],
+        });
+        setDraftCablePoints([]);
+        setSelectedCableRunId(run.id);
+        setTool('select');
+    };
 
     const clientToSvgCoords = (clientX: number, clientY: number) => {
         const svg = svgRef.current;
@@ -186,11 +214,17 @@ export default function ElectricalEditor({
         if (tool === 'select') {
             setSelectedNodeIds([]);
             setSelectedWireId(null);
+            setSelectedCableRunId(null);
             setWireStart(null);
             return;
         }
 
         if (!canEdit) return;
+
+        if (tool === 'cable_run') {
+            setDraftCablePoints((prev) => [...prev, { x: sx, y: sy }]);
+            return;
+        }
 
         if (tool === 'calibrate') {
             if (!calibrateStart) {
@@ -466,6 +500,7 @@ export default function ElectricalEditor({
                     {[
                         { id: 'select' as const, label: 'Sélection', icon: MousePointer2 },
                         { id: 'wire' as const, label: 'Fil', icon: Waypoints },
+                        { id: 'cable_run' as const, label: 'Gaine / Câble', icon: Waypoints },
                         { id: 'wall' as const, label: 'Mur', icon: Square },
                         { id: 'room' as const, label: 'Pièce', icon: Plus },
                         { id: 'door' as const, label: 'Porte', icon: Plus },
@@ -483,8 +518,11 @@ export default function ElectricalEditor({
                                     setWireStart(null);
                                     setWallStart(null);
                                     setCalibrateStart(null);
+                                    setDraftCablePoints([]);
                                     if (t.id === 'calibrate') {
                                         setImportStatusMsg('Calibration : cliquez le 1er point d\'une cote connue sur le plan...');
+                                    } else if (t.id === 'cable_run') {
+                                        setImportStatusMsg('Tracé gaine/câble multi-segments : cliquez le long des murs puis cliquez « Terminer tracé » (ou double-clic).');
                                     }
                                 }}
                                 className={`inline-flex items-center gap-1 rounded px-2.5 py-1.5 font-medium transition ${
@@ -639,16 +677,34 @@ export default function ElectricalEditor({
             </div>
 
             {/* Status / Calibration Banner */}
-            {importStatusMsg && (
+            {(importStatusMsg || draftCablePoints.length > 0) && (
                 <div className="flex items-center justify-between border-b border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
-                    <span>{importStatusMsg}</span>
-                    <button
-                        type="button"
-                        onClick={() => setImportStatusMsg(null)}
-                        className="ml-3 text-[11px] font-semibold text-sky-700 hover:underline"
-                    >
-                        Fermer
-                    </button>
+                    <span>
+                        {draftCablePoints.length > 0
+                            ? `Tracé câble en cours (${draftCablePoints.length} point(s)) — cliquez le long des murs puis validez.`
+                            : importStatusMsg}
+                    </span>
+                    <div className="flex items-center gap-2">
+                        {draftCablePoints.length >= 2 && (
+                            <button
+                                type="button"
+                                onClick={finalizeCableRun}
+                                className="rounded bg-amber-500 px-2.5 py-0.5 text-[11px] font-semibold text-slate-950 hover:bg-amber-400"
+                            >
+                                Terminer tracé
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setImportStatusMsg(null);
+                                setDraftCablePoints([]);
+                            }}
+                            className="ml-2 text-[11px] font-semibold text-sky-700 hover:underline"
+                        >
+                            Fermer
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -723,18 +779,109 @@ export default function ElectricalEditor({
                                         />
                                     </label>
                                     {canEdit && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                commitDoc({
-                                                    ...doc,
-                                                    architecture: { ...doc.architecture, underlay: null },
-                                                })
-                                            }
-                                            className="text-[10px] font-medium text-rose-600 hover:underline"
-                                        >
-                                            Retirer le fond de plan
-                                        </button>
+                                        <div className="space-y-1.5 pt-1">
+                                            <div className="grid grid-cols-3 gap-1 text-[10px]">
+                                                <label className="text-slate-600">
+                                                    X
+                                                    <input
+                                                        type="number"
+                                                        step={10}
+                                                        value={doc.architecture.underlay.x}
+                                                        onChange={(e) =>
+                                                            setDoc((prev) => ({
+                                                                ...prev,
+                                                                architecture: {
+                                                                    ...prev.architecture,
+                                                                    underlay: prev.architecture.underlay
+                                                                        ? { ...prev.architecture.underlay, x: Number(e.target.value) }
+                                                                        : null,
+                                                                },
+                                                            }))
+                                                        }
+                                                        className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1 py-0.5 font-mono"
+                                                    />
+                                                </label>
+                                                <label className="text-slate-600">
+                                                    Y
+                                                    <input
+                                                        type="number"
+                                                        step={10}
+                                                        value={doc.architecture.underlay.y}
+                                                        onChange={(e) =>
+                                                            setDoc((prev) => ({
+                                                                ...prev,
+                                                                architecture: {
+                                                                    ...prev.architecture,
+                                                                    underlay: prev.architecture.underlay
+                                                                        ? { ...prev.architecture.underlay, y: Number(e.target.value) }
+                                                                        : null,
+                                                                },
+                                                            }))
+                                                        }
+                                                        className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1 py-0.5 font-mono"
+                                                    />
+                                                </label>
+                                                <label className="text-slate-600">
+                                                    Larg.
+                                                    <input
+                                                        type="number"
+                                                        step={20}
+                                                        min={100}
+                                                        value={doc.architecture.underlay.width}
+                                                        onChange={(e) => {
+                                                            const nw = Math.max(100, Number(e.target.value));
+                                                            const ratio = doc.architecture.underlay
+                                                                ? doc.architecture.underlay.height / Math.max(1, doc.architecture.underlay.width)
+                                                                : 0.62;
+                                                            setDoc((prev) => ({
+                                                                ...prev,
+                                                                architecture: {
+                                                                    ...prev.architecture,
+                                                                    underlay: prev.architecture.underlay
+                                                                        ? { ...prev.architecture.underlay, width: nw, height: Math.round(nw * ratio) }
+                                                                        : null,
+                                                                },
+                                                            }));
+                                                        }}
+                                                        className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1 py-0.5 font-mono"
+                                                    />
+                                                </label>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setDoc((prev) => ({
+                                                            ...prev,
+                                                            architecture: {
+                                                                ...prev.architecture,
+                                                                underlay: prev.architecture.underlay
+                                                                    ? {
+                                                                          ...prev.architecture.underlay,
+                                                                          rotationDeg: ((((prev.architecture.underlay.rotationDeg ?? 0) + 90) % 360) as 0 | 90 | 180 | 270),
+                                                                      }
+                                                                    : null,
+                                                            },
+                                                        }))
+                                                    }
+                                                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                                                >
+                                                    Pivoter 90° ({doc.architecture.underlay.rotationDeg ?? 0}°)
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        commitDoc({
+                                                            ...doc,
+                                                            architecture: { ...doc.architecture, underlay: null },
+                                                        })
+                                                    }
+                                                    className="text-[10px] font-medium text-rose-600 hover:underline"
+                                                >
+                                                    Retirer
+                                                </button>
+                                            </div>
+                                        </div>
                                     )}
                                 </div>
                             )}
@@ -796,6 +943,11 @@ export default function ElectricalEditor({
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={handleCanvasDrop}
                         onClick={handleCanvasClick}
+                        onDoubleClick={() => {
+                            if (tool === 'cable_run' && draftCablePoints.length >= 2) {
+                                finalizeCableRun();
+                            }
+                        }}
                         onMouseMove={handleMouseMove}
                         onMouseUp={handleMouseUp}
                         className="rounded-lg border border-slate-300 bg-white shadow-sm"
@@ -828,7 +980,12 @@ export default function ElectricalEditor({
                                         height={doc.architecture.underlay.height}
                                         opacity={doc.architecture.underlay.opacity}
                                         preserveAspectRatio="xMidYMid meet"
-                                        style={{ pointerEvents: tool === 'calibrate' || tool === 'wall' || tool === 'room' ? 'all' : 'none' }}
+                                        transform={
+                                            doc.architecture.underlay.rotationDeg
+                                                ? `rotate(${doc.architecture.underlay.rotationDeg} ${doc.architecture.underlay.x + doc.architecture.underlay.width / 2} ${doc.architecture.underlay.y + doc.architecture.underlay.height / 2})`
+                                                : undefined
+                                        }
+                                        style={{ pointerEvents: tool === 'calibrate' || tool === 'wall' || tool === 'room' || tool === 'cable_run' ? 'all' : 'none' }}
                                     />
                                 )}
                                 {doc.architecture.importedVectors && (
@@ -977,6 +1134,67 @@ export default function ElectricalEditor({
                                 </g>
                             );
                         })}
+
+                        {/* Multi-segment architectural cable runs */}
+                        {(doc.cableRuns ?? []).map((run) => {
+                            if (!visibleLayers.has(run.layerId) || run.points.length < 2) return null;
+                            const poly = run.points.map((p) => `${p.x},${p.y}`).join(' ');
+                            const color =
+                                run.domain === 'DC'
+                                    ? '#d97706'
+                                    : run.domain === 'PE'
+                                      ? '#15803d'
+                                      : run.domain === 'CONTROL'
+                                        ? '#7c3aed'
+                                        : '#0284c7';
+                            const isSel = selectedCableRunId === run.id;
+                            const midPt = run.points[Math.floor(run.points.length / 2)];
+                            const meters = cableRunLengthMeters(run, ppm);
+
+                            return (
+                                <g
+                                    key={run.id}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedCableRunId(run.id);
+                                        setSelectedNodeIds([]);
+                                        setSelectedWireId(null);
+                                    }}
+                                    className="cursor-pointer"
+                                >
+                                    <polyline points={poly} fill="none" stroke="transparent" strokeWidth={10} />
+                                    <polyline
+                                        points={poly}
+                                        fill="none"
+                                        stroke={isSel ? '#ef4444' : color}
+                                        strokeWidth={isSel ? 3.2 : 2.2}
+                                        strokeDasharray="6,3"
+                                    />
+                                    <text x={midPt.x + 5} y={midPt.y - 5} fontSize={9} fontWeight={600} fill={color}>
+                                        {run.label || run.cableSpec} ({meters} m)
+                                    </text>
+                                </g>
+                            );
+                        })}
+
+                        {/* Live polyline cable run preview */}
+                        {draftCablePoints.length > 0 && (
+                            <polyline
+                                points={[
+                                    ...draftCablePoints,
+                                    {
+                                        x: snapToGrid(cursorPt.x, doc.metadata.gridSize, snapEnabled),
+                                        y: snapToGrid(cursorPt.y, doc.metadata.gridSize, snapEnabled),
+                                    },
+                                ]
+                                    .map((p) => `${p.x},${p.y}`)
+                                    .join(' ')}
+                                fill="none"
+                                stroke="#f59e0b"
+                                strokeWidth={2.5}
+                                strokeDasharray="5,3"
+                            />
+                        )}
 
                         {/* Live wire preview */}
                         {wireStart && (() => {
@@ -1205,6 +1423,61 @@ export default function ElectricalEditor({
                                     </button>
                                 )}
                             </div>
+                        ) : selectedCableRun ? (
+                            <div className="space-y-2.5">
+                                <div className="font-mono text-[11px] font-semibold text-sky-700">
+                                    Gaine / Câble : {cableRunLengthMeters(selectedCableRun, ppm)} m
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-slate-600">Libellé / Circuit</label>
+                                    <input
+                                        type="text"
+                                        disabled={!canEdit}
+                                        value={selectedCableRun.label}
+                                        onChange={(e) =>
+                                            setDoc((prev) => ({
+                                                ...prev,
+                                                cableRuns: (prev.cableRuns ?? []).map((c) =>
+                                                    c.id === selectedCableRun.id ? { ...c, label: e.target.value } : c
+                                                ),
+                                            }))
+                                        }
+                                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-slate-600">Section / Type câble</label>
+                                    <input
+                                        type="text"
+                                        disabled={!canEdit}
+                                        value={selectedCableRun.cableSpec}
+                                        onChange={(e) =>
+                                            setDoc((prev) => ({
+                                                ...prev,
+                                                cableRuns: (prev.cableRuns ?? []).map((c) =>
+                                                    c.id === selectedCableRun.id ? { ...c, cableSpec: e.target.value } : c
+                                                ),
+                                            }))
+                                        }
+                                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                                    />
+                                </div>
+                                {canEdit && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            commitDoc({
+                                                ...doc,
+                                                cableRuns: (doc.cableRuns ?? []).filter((c) => c.id !== selectedCableRun.id),
+                                            });
+                                            setSelectedCableRunId(null);
+                                        }}
+                                        className="inline-flex w-full items-center justify-center gap-1 rounded bg-rose-50 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" /> Supprimer le tracé
+                                    </button>
+                                )}
+                            </div>
                         ) : (
                             <p className="text-slate-400">
                                 Cliquez sur un symbole ou un fil pour éditer ses propriétés. Cliquez sur deux ports pour créer une connexion électrique réelle.
@@ -1236,6 +1509,23 @@ export default function ElectricalEditor({
                             ))}
                         </div>
                     </div>
+
+                    {/* Live Calibrated Cable Totals */}
+                    {netlist.cableTotals.length > 0 && (
+                        <div className="p-3.5">
+                            <div className="mb-2 text-[10px] font-semibold text-slate-500 uppercase">
+                                Métré câbles calibré (m)
+                            </div>
+                            <div className="space-y-1 text-[11px]">
+                                {netlist.cableTotals.map((ct) => (
+                                    <div key={`${ct.domain}-${ct.cableSpec}`} className="flex items-center justify-between gap-2">
+                                        <span className="truncate font-mono text-[10px] text-slate-700">{ct.cableSpec}</span>
+                                        <span className="shrink-0 font-mono font-semibold text-sky-800">{ct.totalMeters} m</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Live BOM Extract */}
                     <div className="p-3.5">

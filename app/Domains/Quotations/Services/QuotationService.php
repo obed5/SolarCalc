@@ -6,6 +6,7 @@ namespace App\Domains\Quotations\Services;
 
 use App\Domains\Administration\Models\ExchangeRate;
 use App\Domains\Administration\Services\ActivityLogger;
+use App\Domains\ElectricalDesign\Models\Diagram;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\Projects\Models\Project;
 use App\Domains\Quotations\Models\Quotation;
@@ -132,6 +133,93 @@ class QuotationService
             $item->delete();
 
             return $this->recalculateTotals($quotation);
+        });
+    }
+
+    /**
+     * Imports equipment BOM counts and calibrated cable lengths (m) from the latest versions
+     * of the project's electrical schematics and architectural floorplans into the quotation.
+     */
+    public function syncFromDiagramBom(Quotation $quotation, User $actor): int
+    {
+        return DB::transaction(function () use ($quotation, $actor): int {
+            $diagrams = Diagram::where('project_id', $quotation->project_id)
+                ->with(['building:id,code', 'versions' => fn ($q) => $q->orderByDesc('version_number')->limit(1)])
+                ->get();
+
+            $addedCount = 0;
+            $sort = ((int) $quotation->items()->max('sort_order')) + 1;
+
+            foreach ($diagrams as $diagram) {
+                $latest = $diagram->versions->first();
+                if (! $latest) {
+                    continue;
+                }
+                $bCode = $diagram->building?->code ?? 'BAT';
+
+                // 1. Import placed symbols BOM
+                foreach (($latest->bom_extract_json ?? []) as $row) {
+                    $qty = (float) ($row['quantity'] ?? 0);
+                    $name = (string) ($row['name'] ?? $row['symbolType'] ?? '');
+                    if ($qty <= 0 || $name === '') {
+                        continue;
+                    }
+                    $desc = "[{$bCode} / {$diagram->title}] {$name}";
+                    if ($quotation->items()->where('description', $desc)->exists()) {
+                        continue;
+                    }
+                    $quotation->items()->create([
+                        'building_id' => $diagram->building_id,
+                        'category' => 'equipment',
+                        'description' => $desc,
+                        'unit' => 'pièce',
+                        'quantity' => $qty,
+                        'unit_price_usd' => 0.00,
+                        'line_total_usd' => 0.00,
+                        'sort_order' => $sort++,
+                    ]);
+                    $addedCount++;
+                }
+
+                // 2. Import calibrated cable meters from netlist_json.cableTotals
+                foreach (($latest->netlist_json['cableTotals'] ?? []) as $cable) {
+                    $meters = (float) ($cable['totalMeters'] ?? 0);
+                    $spec = (string) ($cable['cableSpec'] ?? 'Câble');
+                    if ($meters <= 0) {
+                        continue;
+                    }
+                    $desc = "[{$bCode} / {$diagram->title}] Métré câble : {$spec}";
+                    if ($quotation->items()->where('description', $desc)->exists()) {
+                        continue;
+                    }
+                    // Add 10% routing margin rounded up to nearest integer meter
+                    $qtyMeters = ceil($meters * 1.10);
+                    $quotation->items()->create([
+                        'building_id' => $diagram->building_id,
+                        'category' => 'equipment',
+                        'description' => $desc,
+                        'unit' => 'mètre',
+                        'quantity' => $qtyMeters,
+                        'unit_price_usd' => 0.00,
+                        'line_total_usd' => 0.00,
+                        'sort_order' => $sort++,
+                    ]);
+                    $addedCount++;
+                }
+            }
+
+            if ($addedCount > 0) {
+                $this->recalculateTotals($quotation);
+                $this->activityLogger->log(
+                    action: 'quotation.synced_diagram_bom',
+                    description: "{$addedCount} ligne(s) BOM & métrés câbles importée(s) depuis les schémas dans {$quotation->reference}",
+                    subject: $quotation,
+                    actor: $actor,
+                    organizationId: $quotation->organization_id,
+                );
+            }
+
+            return $addedCount;
         });
     }
 
