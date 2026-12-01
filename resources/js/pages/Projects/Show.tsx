@@ -5,6 +5,7 @@ import {
     ArrowRight,
     Building2,
     MapPin,
+    Pencil,
     Plus,
     ShieldCheck,
     Sun,
@@ -47,11 +48,37 @@ const usageLabels: Record<Building['usage_type'], string> = {
     other: 'Autre',
 };
 
-export default function ProjectShow({ project }: ProjectShowProps) {
+export default function ProjectShow({ project, clients, normProfiles }: ProjectShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
 
     const [buildingModalOpen, setBuildingModalOpen] = useState(false);
+    const [editProjectOpen, setEditProjectOpen] = useState(false);
+
+    const pForm = useForm({
+        client_id: String(project.client_id),
+        norm_profile_id: project.norm_profile_id ? String(project.norm_profile_id) : '',
+        name: project.name,
+        description: project.description ?? '',
+        status: project.status,
+        country: project.country,
+        city: project.city ?? '',
+        address: project.address ?? '',
+        latitude: project.latitude !== null ? String(project.latitude) : '',
+        longitude: project.longitude !== null ? String(project.longitude) : '',
+        altitude_m: project.altitude_m !== null ? String(project.altitude_m) : '',
+        site_hsp_annual: project.site_hsp_annual !== null ? String(project.site_hsp_annual) : '',
+        site_temp_min_c: project.site_temp_min_c !== null ? String(project.site_temp_min_c) : '',
+        site_temp_max_c: project.site_temp_max_c !== null ? String(project.site_temp_max_c) : '',
+        solar_data_source: project.solar_data_source ?? '',
+    });
+
+    const submitProjectEdit = (e: React.FormEvent) => {
+        e.preventDefault();
+        pForm.put(routeUrl('projects.update', project.id), {
+            onSuccess: () => setEditProjectOpen(false),
+        });
+    };
 
     const bForm = useForm({
         code: '',
@@ -96,6 +123,12 @@ export default function ProjectShow({ project }: ProjectShowProps) {
                             Projets
                         </Button>
                     </Link>
+                    {hasPermission(perms, 'projects.update') && (
+                        <Button variant="secondary" size="sm" onClick={() => setEditProjectOpen(true)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                            Modifier projet
+                        </Button>
+                    )}
                     {hasPermission(perms, 'buildings.create') && (
                         <Button variant="accent" size="sm" onClick={() => setBuildingModalOpen(true)}>
                             <Plus className="h-4 w-4" />
@@ -346,6 +379,80 @@ export default function ProjectShow({ project }: ProjectShowProps) {
                         <Button type="submit" disabled={bForm.processing}>
                             Enregistrer le bâtiment
                         </Button>
+                    </div>
+                </form>
+            </Modal>
+
+            <Modal
+                open={editProjectOpen}
+                onClose={() => setEditProjectOpen(false)}
+                title={`Modifier le projet ${project.reference}`}
+                maxWidth="max-w-3xl"
+            >
+                <form onSubmit={submitProjectEdit} className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <SelectField
+                            label="Client"
+                            required
+                            value={pForm.data.client_id}
+                            onChange={(e) => pForm.setData('client_id', e.target.value)}
+                            error={pForm.errors.client_id}
+                        >
+                            {clients.map((c) => (
+                                <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                        </SelectField>
+                        <SelectField
+                            label="Statut"
+                            required
+                            value={pForm.data.status}
+                            onChange={(e) => pForm.setData('status', e.target.value as Project['status'])}
+                        >
+                            <option value="draft">Brouillon</option>
+                            <option value="in_study">En étude</option>
+                            <option value="quoted">Devis émis</option>
+                            <option value="approved">Validé</option>
+                            <option value="archived">Archivé</option>
+                        </SelectField>
+                        <InputField
+                            label="Intitulé du projet"
+                            required
+                            className="sm:col-span-2"
+                            value={pForm.data.name}
+                            onChange={(e) => pForm.setData('name', e.target.value)}
+                            error={pForm.errors.name}
+                        />
+                        <SelectField
+                            label="Profil normatif IEC"
+                            className="sm:col-span-2"
+                            value={pForm.data.norm_profile_id}
+                            onChange={(e) => pForm.setData('norm_profile_id', e.target.value)}
+                        >
+                            <option value="">Aucun</option>
+                            {normProfiles.map((n) => (
+                                <option key={n.id} value={n.id}>{n.code} — {n.name}</option>
+                            ))}
+                        </SelectField>
+                        <InputField label="Pays" required value={pForm.data.country} onChange={(e) => pForm.setData('country', e.target.value)} />
+                        <InputField label="Ville" value={pForm.data.city} onChange={(e) => pForm.setData('city', e.target.value)} />
+                        <InputField label="Latitude" type="number" step="0.0001" value={pForm.data.latitude} onChange={(e) => pForm.setData('latitude', e.target.value)} />
+                        <InputField label="Longitude" type="number" step="0.0001" value={pForm.data.longitude} onChange={(e) => pForm.setData('longitude', e.target.value)} />
+                        <InputField label="HSP moyenne (h/j)" type="number" step="0.05" value={pForm.data.site_hsp_annual} onChange={(e) => pForm.setData('site_hsp_annual', e.target.value)} error={pForm.errors.site_hsp_annual} />
+                        <div className="grid grid-cols-2 gap-2">
+                            <InputField label="T min (°C)" type="number" step="0.5" value={pForm.data.site_temp_min_c} onChange={(e) => pForm.setData('site_temp_min_c', e.target.value)} />
+                            <InputField label="T max (°C)" type="number" step="0.5" value={pForm.data.site_temp_max_c} onChange={(e) => pForm.setData('site_temp_max_c', e.target.value)} error={pForm.errors.site_temp_max_c} />
+                        </div>
+                        <InputField
+                            label="Source des données solaires"
+                            className="sm:col-span-2"
+                            value={pForm.data.solar_data_source}
+                            onChange={(e) => pForm.setData('solar_data_source', e.target.value)}
+                            error={pForm.errors.solar_data_source}
+                        />
+                    </div>
+                    <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                        <Button type="button" variant="secondary" onClick={() => setEditProjectOpen(false)}>Annuler</Button>
+                        <Button type="submit" disabled={pForm.processing}>Enregistrer</Button>
                     </div>
                 </form>
             </Modal>

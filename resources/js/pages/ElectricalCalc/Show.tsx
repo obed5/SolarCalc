@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, Cable, Calculator, Plus, Scale, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowLeft, Cable, Calculator, Pencil, Plus, Scale, ShieldCheck, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import IssuePanel from '@/components/domain/IssuePanel';
 import { Badge, Button, Card, InputField, Modal, SelectField } from '@/components/ui/Primitives';
@@ -16,6 +16,7 @@ interface ElectricalShowProps {
 
 export default function ElectricalCalcShow({ project, building, circuits, currentRun }: ElectricalShowProps) {
     const [modalOpen, setModalOpen] = useState(false);
+    const [editingCircuit, setEditingCircuit] = useState<ElectricalCircuit | null>(null);
 
     const runForm = useForm({
         upstream_icc_ka: '6',
@@ -41,14 +42,51 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
         grouping_circuits_count: '2',
     });
 
+    const openCreateCircuit = () => {
+        setEditingCircuit(null);
+        circuitForm.reset();
+        circuitForm.clearErrors();
+        setModalOpen(true);
+    };
+
+    const openEditCircuit = (c: ElectricalCircuit) => {
+        setEditingCircuit(c);
+        circuitForm.setData({
+            code: c.code,
+            name: c.name,
+            circuit_type: c.circuit_type,
+            phase_assignment: c.phase_assignment,
+            voltage_v: String(c.voltage_v),
+            power_w: String(c.power_w),
+            power_factor: String(c.power_factor),
+            length_m: String(c.length_m),
+            conductor_material: c.conductor_material,
+            insulation_type: c.insulation_type,
+            installation_method: c.installation_method,
+            ambient_temp_c: String(c.ambient_temp_c),
+            grouping_circuits_count: String(c.grouping_circuits_count),
+        });
+        circuitForm.clearErrors();
+        setModalOpen(true);
+    };
+
     const submitCircuit = (e: React.FormEvent) => {
         e.preventDefault();
-        circuitForm.post(routeUrl('projects.buildings.electrical.circuits.store', [project.id, building.id]), {
-            onSuccess: () => {
-                setModalOpen(false);
-                circuitForm.reset();
-            },
-        });
+        if (editingCircuit) {
+            circuitForm.put(routeUrl('projects.buildings.electrical.circuits.update', [project.id, building.id, editingCircuit.id]), {
+                onSuccess: () => {
+                    setModalOpen(false);
+                    setEditingCircuit(null);
+                },
+            });
+        } else {
+            circuitForm.post(routeUrl('projects.buildings.electrical.circuits.store', [project.id, building.id]), {
+                onSuccess: () => {
+                    setModalOpen(false);
+                    circuitForm.reset();
+                },
+            });
+        }
     };
 
     const runCalc = (e: React.FormEvent) => {
@@ -77,7 +115,7 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                             Bâtiment
                         </Button>
                     </Link>
-                    <Button variant="accent" size="sm" onClick={() => setModalOpen(true)}>
+                    <Button variant="accent" size="sm" onClick={openCreateCircuit}>
                         <Plus className="h-4 w-4" />
                         Ajouter un circuit
                     </Button>
@@ -193,13 +231,24 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                                                 {String(calc?.protection_recommendation ?? 'Lancer le calcul')}
                                             </td>
                                             <td className="px-4 py-2.5 text-right">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeCircuit(c.id)}
-                                                    className="text-rose-500 hover:text-rose-700"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </button>
+                                                <div className="inline-flex items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openEditCircuit(c)}
+                                                        title="Modifier"
+                                                        className="text-slate-500 hover:text-amber-700"
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeCircuit(c.id)}
+                                                        title="Supprimer"
+                                                        className="text-rose-500 hover:text-rose-700"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -292,7 +341,7 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                 <IssuePanel run={currentRun} />
             </div>
 
-            <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Ajouter un circuit électrique">
+            <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingCircuit ? `Modifier le circuit ${editingCircuit.code}` : 'Ajouter un circuit électrique'}>
                 <form onSubmit={submitCircuit} className="space-y-4">
                     <div className="grid gap-3 sm:grid-cols-2">
                         <InputField

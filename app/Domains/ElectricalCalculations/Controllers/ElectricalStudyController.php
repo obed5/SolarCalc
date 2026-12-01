@@ -73,6 +73,41 @@ class ElectricalStudyController extends Controller
             ->with('success', "Circuit {$data['code']} ajouté.");
     }
 
+    public function updateCircuit(Request $request, Project $project, Building $building, ElectricalCircuit $circuit): RedirectResponse
+    {
+        abort_unless($building->project_id === $project->id && $circuit->building_id === $building->id, 404);
+        $this->authorize('update', $building);
+
+        $data = $request->validate([
+            'code' => [
+                'required',
+                'string',
+                'max:40',
+                Rule::unique('electrical_circuits', 'code')
+                    ->where('building_id', $building->id)
+                    ->ignore($circuit->id),
+            ],
+            'name' => ['required', 'string', 'max:255'],
+            'circuit_type' => ['required', Rule::in(['lighting', 'socket', 'motor', 'hvac', 'pv_dc', 'battery_dc', 'inverter_ac', 'feeder', 'control'])],
+            'phase_assignment' => ['required', Rule::in(['L1', 'L2', 'L3', 'L1L2L3', 'DC'])],
+            'voltage_v' => ['required', 'numeric', 'between:12,1500'],
+            'power_w' => ['required', 'numeric', 'gt:0', 'max:10000000'],
+            'power_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
+            'length_m' => ['required', 'numeric', 'gt:0', 'max:5000'],
+            'conductor_material' => ['required', Rule::in(['Cu', 'Al'])],
+            'insulation_type' => ['required', Rule::in(['PVC', 'XLPE'])],
+            'installation_method' => ['required', Rule::in(['B1', 'B2', 'C', 'E', 'D'])],
+            'ambient_temp_c' => ['required', 'numeric', 'between:-20,65'],
+            'grouping_circuits_count' => ['required', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        $data['code'] = strtoupper($data['code']);
+        $circuit->update($data);
+
+        return redirect()->route('projects.buildings.electrical.show', [$project, $building])
+            ->with('success', "Circuit {$circuit->code} mis à jour.");
+    }
+
     public function destroyCircuit(Project $project, Building $building, ElectricalCircuit $circuit): RedirectResponse
     {
         abort_unless($building->project_id === $project->id && $circuit->building_id === $building->id, 404);

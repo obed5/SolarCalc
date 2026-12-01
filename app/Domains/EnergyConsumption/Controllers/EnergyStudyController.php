@@ -76,6 +76,34 @@ class EnergyStudyController extends Controller
             ->with('success', "Appareil « {$data['name']} » ajouté au bilan.");
     }
 
+    public function updateAppliance(Request $request, Project $project, Building $building, Appliance $appliance): RedirectResponse
+    {
+        abort_unless($building->project_id === $project->id && $appliance->building_id === $building->id, 404);
+        $this->authorize('update', $building);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'category' => ['required', Rule::in(['lighting', 'cooling', 'it_office', 'motor', 'hvac', 'medical', 'kitchen', 'process', 'other'])],
+            'load_type' => ['required', Rule::in(['AC', 'DC'])],
+            'rated_power_w' => ['required', 'numeric', 'gt:0', 'max:10000000'],
+            'power_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
+            'startup_factor' => ['required', 'numeric', 'gte:1', 'lte:12'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:10000'],
+            'daily_hours' => ['required', 'numeric', 'gte:0', 'lte:24'],
+            'utilization_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
+            'simultaneity_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
+            'priority' => ['required', Rule::in(['critical', 'normal', 'deferrable'])],
+            'hourly_profile_json' => ['nullable', 'array', 'size:24'],
+            'hourly_profile_json.*' => ['numeric', 'gte:0', 'lte:1'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $appliance->update($data);
+
+        return redirect()->route('projects.buildings.energy.show', [$project, $building])
+            ->with('success', "Appareil « {$appliance->name} » mis à jour.");
+    }
+
     public function destroyAppliance(Project $project, Building $building, Appliance $appliance): RedirectResponse
     {
         abort_unless($building->project_id === $project->id && $appliance->building_id === $building->id, 404);

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     Activity,
     Building2,
     DatabaseBackup,
     Download,
+    KeyRound,
     Plus,
     ShieldCheck,
     Users,
@@ -211,19 +212,71 @@ export default function AdminIndex({
                             Membres de l&apos;organisation ({users.length})
                         </div>
                         <div className="divide-y divide-slate-100">
-                            {users.map((u) => (
-                                <div key={u.id} className="flex items-center justify-between px-5 py-3 text-xs">
-                                    <div>
-                                        <div className="font-semibold text-slate-900">{u.name}</div>
-                                        <div className="text-slate-500">{u.email} · {u.job_title ?? '—'}</div>
+                            {users.map((u) => {
+                                const currentRole = u.roles[0]?.name ?? 'viewer';
+                                const canManage = hasPermission(perms, 'users.manage');
+                                return (
+                                    <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs">
+                                        <div>
+                                            <div className="flex items-center gap-2 font-semibold text-slate-900">
+                                                <span>{u.name}</span>
+                                                <Badge tone={u.is_active ? 'emerald' : 'rose'}>
+                                                    {u.is_active ? 'Actif' : 'Désactivé'}
+                                                </Badge>
+                                            </div>
+                                            <div className="text-slate-500">{u.email} · {u.job_title ?? '—'}</div>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            {canManage && availableRoles[currentRole] ? (
+                                                <>
+                                                    <select
+                                                        value={currentRole}
+                                                        onChange={(e) =>
+                                                            router.patch(routeUrl('admin.users.update', u.id), {
+                                                                role: e.target.value,
+                                                            })
+                                                        }
+                                                        className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                                                    >
+                                                        {Object.entries(availableRoles).map(([k, label]) => (
+                                                            <option key={k} value={k}>
+                                                                {label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            router.patch(routeUrl('admin.users.update', u.id), {
+                                                                is_active: !u.is_active,
+                                                            })
+                                                        }
+                                                    >
+                                                        {u.is_active ? 'Désactiver' : 'Activer'}
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        title="Réinitialiser mot de passe"
+                                                        onClick={() => {
+                                                            const pwd = window.prompt(`Nouveau mot de passe (min 8 car.) pour ${u.email} :`);
+                                                            if (!pwd || pwd.length < 8) return;
+                                                            router.patch(routeUrl('admin.users.update', u.id), { password: pwd });
+                                                        }}
+                                                    >
+                                                        <KeyRound className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </>
+                                            ) : (
+                                                u.roles.map((r) => (
+                                                    <Badge key={r.id} tone="blue">{availableRoles[r.name] ?? r.name}</Badge>
+                                                ))
+                                            )}
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        {u.roles.map((r) => (
-                                            <Badge key={r.id} tone="blue">{availableRoles[r.name] ?? r.name}</Badge>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </Card>
 

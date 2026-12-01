@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { ExternalLink, Package, Plus, Search, Trash2 } from 'lucide-react';
+import { ExternalLink, FileText, Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,
@@ -36,6 +36,7 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
     const [search, setSearch] = useState(filters.search);
     const [category, setCategory] = useState(filters.category);
     const [modalOpen, setModalOpen] = useState(false);
+    const [editing, setEditing] = useState<EquipmentItem | null>(null);
 
     const form = useForm<{
         category: EquipmentItem['category'];
@@ -44,6 +45,7 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
         sku: string;
         datasheet_reference: string;
         datasheet_url: string;
+        datasheet_file: File | null;
         source_name: string;
         unit_price_usd: string;
         unit_label: string;
@@ -55,6 +57,7 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
         sku: '',
         datasheet_reference: '',
         datasheet_url: '',
+        datasheet_file: null,
         source_name: '',
         unit_price_usd: '',
         unit_label: 'pièce',
@@ -72,6 +75,36 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
             max_series_fuse_a: 25,
         },
     });
+
+    const openCreate = () => {
+        setEditing(null);
+        form.reset();
+        form.clearErrors();
+        setModalOpen(true);
+    };
+
+    const openEdit = (item: EquipmentItem) => {
+        setEditing(item);
+        const flatSpecs: Record<string, string | number> = {};
+        for (const [k, v] of Object.entries(item.specs_json ?? {})) {
+            flatSpecs[k] = typeof v === 'number' || typeof v === 'string' ? v : String(v ?? '');
+        }
+        form.setData({
+            category: item.category,
+            manufacturer: item.manufacturer,
+            model: item.model,
+            sku: item.sku ?? '',
+            datasheet_reference: item.datasheet_reference,
+            datasheet_url: item.datasheet_url ?? '',
+            datasheet_file: null,
+            source_name: item.source_name,
+            unit_price_usd: item.unit_price_usd !== null ? String(item.unit_price_usd) : '',
+            unit_label: item.unit_label,
+            specs_json: flatSpecs,
+        });
+        form.clearErrors();
+        setModalOpen(true);
+    };
 
     const switchCategory = (cat: EquipmentItem['category']) => {
         const defaults: Record<EquipmentItem['category'], Record<string, string | number>> = {
@@ -96,12 +129,26 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post(routeUrl('catalog.store'), {
-            onSuccess: () => {
-                setModalOpen(false);
-                form.reset();
-            },
-        });
+        if (editing) {
+            form.transform((data) => ({ ...data, _method: 'PUT' }));
+            form.post(routeUrl('catalog.update', editing.id), {
+                forceFormData: true,
+                onSuccess: () => {
+                    setModalOpen(false);
+                    setEditing(null);
+                    form.transform((d) => d);
+                },
+            });
+        } else {
+            form.transform((d) => d);
+            form.post(routeUrl('catalog.store'), {
+                forceFormData: true,
+                onSuccess: () => {
+                    setModalOpen(false);
+                    form.reset();
+                },
+            });
+        }
     };
 
     const applyFilters = (e: React.FormEvent) => {
@@ -137,7 +184,7 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
             subtitle="Panneaux PV, batteries, onduleurs, régulateurs, câbles, protections & accessoires sourcés"
             actions={
                 hasPermission(perms, 'catalog.manage') && (
-                    <Button variant="accent" size="sm" onClick={() => setModalOpen(true)}>
+                    <Button variant="accent" size="sm" onClick={openCreate}>
                         <Plus className="h-4 w-4" />
                         Ajouter un équipement
                     </Button>
@@ -218,16 +265,28 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                                         <td className="px-5 py-3.5 text-xs text-slate-600">
                                             <div className="font-mono font-medium text-slate-800">{item.datasheet_reference}</div>
                                             <div className="max-w-xs truncate text-[11px] text-slate-500">{item.source_name}</div>
-                                            {item.datasheet_url && (
-                                                <a
-                                                    href={item.datasheet_url}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:underline"
-                                                >
-                                                    Fiche PDF <ExternalLink className="h-3 w-3" />
-                                                </a>
-                                            )}
+                                            <div className="mt-0.5 flex flex-wrap gap-2">
+                                                {item.datasheet_url && (
+                                                    <a
+                                                        href={item.datasheet_url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:underline"
+                                                    >
+                                                        Lien fiche <ExternalLink className="h-3 w-3" />
+                                                    </a>
+                                                )}
+                                                {item.datasheet_file_path && (
+                                                    <a
+                                                        href={routeUrl('catalog.datasheet', item.id)}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:underline"
+                                                    >
+                                                        <FileText className="h-3 w-3" /> PDF joint
+                                                    </a>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-800 tabular-nums">
                                             {item.unit_price_usd !== null ? `$${item.unit_price_usd.toFixed(2)}` : '—'}
@@ -235,14 +294,24 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                                         </td>
                                         <td className="px-5 py-3.5 text-right">
                                             {hasPermission(perms, 'catalog.manage') && item.organization_id !== null && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => archive(item)}
-                                                    className="text-rose-600"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </Button>
+                                                <div className="inline-flex items-center gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => openEdit(item)}
+                                                        title="Modifier"
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => archive(item)}
+                                                        className="text-rose-600"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
                                             )}
                                         </td>
                                     </tr>
@@ -256,7 +325,7 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
             <Modal
                 open={modalOpen}
                 onClose={() => setModalOpen(false)}
-                title="Ajouter un équipement sourcé au catalogue"
+                title={editing ? `Modifier ${editing.manufacturer} ${editing.model}` : 'Ajouter un équipement sourcé au catalogue'}
                 subtitle="Règle d'ingénierie : renseignez toujours la référence de fiche technique et la source réelle."
                 maxWidth="max-w-3xl"
             >
@@ -330,6 +399,20 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                                 value={form.data.unit_label}
                                 onChange={(e) => form.setData('unit_label', e.target.value)}
                             />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <label className="mb-1 block text-xs font-medium text-slate-700">
+                                Joindre la fiche technique PDF (max 10 Mo, stockage privé sécurisé)
+                            </label>
+                            <input
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                onChange={(e) => form.setData('datasheet_file', e.target.files?.[0] ?? null)}
+                                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 file:mr-3 file:rounded file:border-0 file:bg-slate-900 file:px-3 file:py-1 file:text-xs file:font-medium file:text-white"
+                            />
+                            {form.errors.datasheet_file && (
+                                <p className="mt-1 text-xs font-medium text-rose-600">{form.errors.datasheet_file}</p>
+                            )}
                         </div>
                     </div>
 

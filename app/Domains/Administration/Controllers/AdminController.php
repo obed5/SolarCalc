@@ -115,6 +115,53 @@ class AdminController extends Controller
         return redirect()->route('admin.index')->with('success', "Utilisateur {$created->name} créé avec le rôle {$data['role']}.");
     }
 
+    public function updateUser(Request $request, User $user): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->can('users.manage'), 403);
+        abort_unless($actor->belongsToOrganization($user->organization_id), 403);
+
+        // Non-super-admins cannot modify a super_admin account
+        if (! $actor->isSuperAdmin() && $user->isSuperAdmin()) {
+            abort(403, 'Action réservée au Super Administrateur.');
+        }
+
+        $allowedRoles = $actor->isSuperAdmin()
+            ? RolePermissions::allRoles()
+            : array_values(array_diff(RolePermissions::allRoles(), [RolePermissions::ROLE_SUPER_ADMIN]));
+
+        $data = $request->validate([
+            'role' => ['sometimes', 'required', Rule::in($allowedRoles)],
+            'is_active' => ['sometimes', 'boolean'],
+            'password' => ['nullable', 'string', 'min:8'],
+        ]);
+
+        if (isset($data['is_active']) && $data['is_active'] === false && $user->id === $actor->id) {
+            return redirect()->route('admin.index')->with('error', 'Vous ne pouvez pas désactiver votre propre compte.');
+        }
+
+        if (isset($data['is_active'])) {
+            $user->is_active = (bool) $data['is_active'];
+        }
+        if (! empty($data['password'])) {
+            $user->password = Hash::make($data['password']);
+        }
+        $user->save();
+
+        if (! empty($data['role'])) {
+            $user->syncRoles([$data['role']]);
+        }
+
+        $this->activityLogger->log(
+            'user.updated',
+            "Utilisateur {$user->email} mis à jour (actif=".($user->is_active ? 'oui' : 'non').(! empty($data['role']) ? ", rôle={$data['role']}" : '').')',
+            $user,
+            $actor
+        );
+
+        return redirect()->route('admin.index')->with('success', "Compte de {$user->name} mis à jour.");
+    }
+
     public function storeExchangeRate(Request $request): RedirectResponse
     {
         $actor = $request->user();

@@ -35,6 +35,8 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
     Route::resource('catalog', EquipmentController::class)
         ->parameters(['catalog' => 'equipment'])
         ->only(['index', 'store', 'update', 'destroy']);
+    Route::get('/catalog/{equipment}/datasheet', [EquipmentController::class, 'downloadDatasheet'])
+        ->name('catalog.datasheet');
 
     Route::prefix('/projects/{project}/buildings')->name('projects.buildings.')->group(function (): void {
         Route::post('/', [BuildingController::class, 'store'])->name('store');
@@ -45,6 +47,7 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         // Energy Consumption Study
         Route::get('/{building}/energy', [EnergyStudyController::class, 'show'])->name('energy.show');
         Route::post('/{building}/energy/appliances', [EnergyStudyController::class, 'storeAppliance'])->name('energy.appliances.store');
+        Route::put('/{building}/energy/appliances/{appliance}', [EnergyStudyController::class, 'updateAppliance'])->name('energy.appliances.update');
         Route::delete('/{building}/energy/appliances/{appliance}', [EnergyStudyController::class, 'destroyAppliance'])->name('energy.appliances.destroy');
         Route::post('/{building}/energy/run', [EnergyStudyController::class, 'run'])->name('energy.run');
 
@@ -57,6 +60,7 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         // Electrical Calculations (IEC 60364 / 60909)
         Route::get('/{building}/electrical', [ElectricalStudyController::class, 'show'])->name('electrical.show');
         Route::post('/{building}/electrical/circuits', [ElectricalStudyController::class, 'storeCircuit'])->name('electrical.circuits.store');
+        Route::put('/{building}/electrical/circuits/{circuit}', [ElectricalStudyController::class, 'updateCircuit'])->name('electrical.circuits.update');
         Route::delete('/{building}/electrical/circuits/{circuit}', [ElectricalStudyController::class, 'destroyCircuit'])->name('electrical.circuits.destroy');
         Route::post('/{building}/electrical/run', [ElectricalStudyController::class, 'run'])->name('electrical.run');
 
@@ -94,6 +98,7 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         Route::get('/', [AdminController::class, 'index'])->name('index');
         Route::put('/organization', [AdminController::class, 'updateOrganization'])->name('organization.update');
         Route::post('/users', [AdminController::class, 'storeUser'])->name('users.store');
+        Route::patch('/users/{user}', [AdminController::class, 'updateUser'])->name('users.update');
         Route::post('/exchange-rates', [AdminController::class, 'storeExchangeRate'])->name('exchange-rates.store');
         Route::post('/norm-profiles', [AdminController::class, 'storeNormProfile'])->name('norm-profiles.store');
         Route::post('/backups', [AdminController::class, 'createBackup'])->name('backups.store');

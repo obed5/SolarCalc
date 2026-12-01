@@ -182,6 +182,7 @@ export interface EquipmentItem {
     description: string | null;
     datasheet_reference: string;
     datasheet_url: string | null;
+    datasheet_file_path: string | null;
     source_name: string;
     is_demo: boolean;
     is_active: boolean;

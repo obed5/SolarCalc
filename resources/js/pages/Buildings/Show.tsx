@@ -1,5 +1,5 @@
-import React from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import React, { useState } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Activity,
     ArrowLeft,
@@ -10,12 +10,13 @@ import {
     Cpu,
     DraftingCompass,
     Home,
+    Pencil,
     Sun,
     Trash2,
     Zap,
 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card } from '@/components/ui/Primitives';
+import { Badge, Button, Card, InputField, Modal, SelectField } from '@/components/ui/Primitives';
 import type { Building, Project, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 
@@ -27,6 +28,30 @@ interface BuildingShowProps {
 export default function BuildingShow({ project, building }: BuildingShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
+    const [editOpen, setEditOpen] = useState(false);
+
+    const bForm = useForm({
+        code: building.code,
+        name: building.name,
+        usage_type: building.usage_type,
+        system_type: building.system_type,
+        phase_type: building.phase_type,
+        nominal_voltage_v: String(building.nominal_voltage_v),
+        frequency_hz: String(building.frequency_hz),
+        earthing_system: building.earthing_system,
+        roof_area_m2: building.roof_area_m2 !== null ? String(building.roof_area_m2) : '',
+        roof_azimuth_deg: building.roof_azimuth_deg !== null ? String(building.roof_azimuth_deg) : '',
+        roof_tilt_deg: building.roof_tilt_deg !== null ? String(building.roof_tilt_deg) : '',
+        shading_loss_pct: String(building.shading_loss_pct ?? 0),
+        notes: building.notes ?? '',
+    });
+
+    const submitEdit = (e: React.FormEvent) => {
+        e.preventDefault();
+        bForm.put(routeUrl('projects.buildings.update', [project.id, building.id]), {
+            onSuccess: () => setEditOpen(false),
+        });
+    };
 
     const deleteBuilding = () => {
         if (!window.confirm(`Archiver le bâtiment ${building.code} (${building.name}) ?`)) return;
@@ -104,6 +129,12 @@ export default function BuildingShow({ project, building }: BuildingShowProps) {
                             Retour au projet
                         </Button>
                     </Link>
+                    {hasPermission(perms, 'buildings.update') && (
+                        <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
+                            <Pencil className="h-3.5 w-3.5" />
+                            Modifier
+                        </Button>
+                    )}
                     {hasPermission(perms, 'buildings.delete') && (
                         <Button variant="ghost" size="sm" onClick={deleteBuilding} className="text-rose-600">
                             <Trash2 className="h-4 w-4" />
@@ -197,6 +228,52 @@ export default function BuildingShow({ project, building }: BuildingShowProps) {
                     })}
                 </div>
             </div>
+
+            <Modal open={editOpen} onClose={() => setEditOpen(false)} title={`Modifier ${building.code} — ${building.name}`}>
+                <form onSubmit={submitEdit} className="space-y-4">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <InputField label="Code" required value={bForm.data.code} onChange={(e) => bForm.setData('code', e.target.value)} error={bForm.errors.code} />
+                        <InputField label="Nom" required value={bForm.data.name} onChange={(e) => bForm.setData('name', e.target.value)} error={bForm.errors.name} />
+                        <SelectField label="Usage" value={bForm.data.usage_type} onChange={(e) => bForm.setData('usage_type', e.target.value as Building['usage_type'])}>
+                            <option value="residential">Résidentiel</option>
+                            <option value="commercial">Commercial / Tertiaire</option>
+                            <option value="industrial">Industriel</option>
+                            <option value="healthcare">Santé / Médical</option>
+                            <option value="agricultural">Agricole</option>
+                            <option value="other">Autre</option>
+                        </SelectField>
+                        <SelectField label="Architecture" value={bForm.data.system_type} onChange={(e) => bForm.setData('system_type', e.target.value as Building['system_type'])}>
+                            <option value="hybrid">Hybride</option>
+                            <option value="off_grid">Hors-réseau</option>
+                            <option value="on_grid">Raccordé réseau</option>
+                            <option value="backup">Secours / Backup</option>
+                        </SelectField>
+                        <SelectField label="Phases" value={bForm.data.phase_type} onChange={(e) => bForm.setData('phase_type', e.target.value as Building['phase_type'])}>
+                            <option value="single_phase">Monophasé</option>
+                            <option value="three_phase">Triphasé</option>
+                        </SelectField>
+                        <InputField label="Tension nominale (V)" type="number" required value={bForm.data.nominal_voltage_v} onChange={(e) => bForm.setData('nominal_voltage_v', e.target.value)} />
+                        <SelectField label="Fréquence" value={bForm.data.frequency_hz} onChange={(e) => bForm.setData('frequency_hz', e.target.value)}>
+                            <option value="50">50 Hz</option>
+                            <option value="60">60 Hz</option>
+                        </SelectField>
+                        <SelectField label="Régime neutre" value={bForm.data.earthing_system} onChange={(e) => bForm.setData('earthing_system', e.target.value as Building['earthing_system'])}>
+                            <option value="TT">TT</option>
+                            <option value="TN-S">TN-S</option>
+                            <option value="TN-C-S">TN-C-S</option>
+                            <option value="IT">IT</option>
+                        </SelectField>
+                        <InputField label="Surface toiture (m²)" type="number" step="0.5" value={bForm.data.roof_area_m2} onChange={(e) => bForm.setData('roof_area_m2', e.target.value)} />
+                        <InputField label="Inclinaison / Tilt (°)" type="number" step="1" value={bForm.data.roof_tilt_deg} onChange={(e) => bForm.setData('roof_tilt_deg', e.target.value)} />
+                        <InputField label="Azimut (°)" type="number" step="1" value={bForm.data.roof_azimuth_deg} onChange={(e) => bForm.setData('roof_azimuth_deg', e.target.value)} />
+                        <InputField label="Pertes ombrage (%)" type="number" step="0.5" value={bForm.data.shading_loss_pct} onChange={(e) => bForm.setData('shading_loss_pct', e.target.value)} />
+                    </div>
+                    <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                        <Button type="button" variant="secondary" onClick={() => setEditOpen(false)}>Annuler</Button>
+                        <Button type="submit" disabled={bForm.processing}>Mettre à jour</Button>
+                    </div>
+                </form>
+            </Modal>
         </AppLayout>
     );
 }

@@ -10,8 +10,10 @@ use App\Domains\EquipmentCatalog\Services\EquipmentCatalogService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EquipmentController extends Controller
 {
@@ -71,6 +73,22 @@ class EquipmentController extends Controller
 
         return redirect()->route('catalog.index')
             ->with('success', 'Fiche équipement mise à jour.');
+    }
+
+    public function downloadDatasheet(EquipmentItem $equipment): BinaryFileResponse
+    {
+        $this->authorize('view', $equipment);
+        abort_unless(
+            $equipment->datasheet_file_path && Storage::disk('local')->exists($equipment->datasheet_file_path),
+            404
+        );
+
+        $safeName = preg_replace('/[^A-Za-z0-9_\-.]/', '_', "{$equipment->manufacturer}_{$equipment->model}_datasheet.pdf");
+
+        return response()->file(Storage::disk('local')->path($equipment->datasheet_file_path), [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$safeName.'"',
+        ]);
     }
 
     public function destroy(Request $request, EquipmentItem $equipment): RedirectResponse
