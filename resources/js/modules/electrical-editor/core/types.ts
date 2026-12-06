@@ -1,11 +1,32 @@
 export type DiagramMode =
+    | 'pv_schematic'
+    | 'dc_schematic'
+    | 'ac_single_phase'
+    | 'ac_three_phase'
+    | 'panel_board'
+    | 'distribution'
+    | 'control_circuit'
+    | 'protection'
+    | 'earthing'
     | 'single_line'
     | 'multi_line'
-    | 'pv_schematic'
-    | 'control_circuit'
     | 'architectural_plan';
 
 export type ElectricalDomain = 'DC' | 'AC_1P' | 'AC_3P' | 'PE' | 'CONTROL';
+
+export type PortPolarity = '+' | '-' | 'L' | 'N' | 'PE' | 'COIL' | null;
+
+export type SymbolRole =
+    | 'source'
+    | 'battery'
+    | 'conversion'
+    | 'protection'
+    | 'switching'
+    | 'distribution'
+    | 'load'
+    | 'earth'
+    | 'control'
+    | 'architectural';
 
 export type LayerKind = 'architecture' | 'pv' | 'electrical' | 'control' | 'annotations';
 
@@ -24,6 +45,7 @@ export interface PortDefinition {
     x: number; // local coordinate relative to node top-left
     y: number;
     domain: ElectricalDomain;
+    polarity?: PortPolarity;
 }
 
 export type VectorPrimitive =
@@ -36,6 +58,7 @@ export interface SymbolDefinition {
     type: string;
     name: string;
     category: 'pv' | 'distribution' | 'sources' | 'control' | 'architectural';
+    role: SymbolRole;
     prefix: string;
     defaultLayerId: string;
     width: number;
@@ -175,8 +198,17 @@ export interface DiagramDocument {
     architecture: ArchitectureData;
 }
 
+export interface StudyCheckContext {
+    installedPvKwp?: number | null;
+    batteryBusVoltageV?: number | null;
+    batteryEnergyKwh?: number | null;
+    buildingNominalVoltageV?: number | null;
+    buildingPhaseType?: 'single_phase' | 'three_phase' | null;
+}
+
 export interface NetlistWarning {
     code: string;
+    severity?: 'error' | 'warning';
     message: string;
     wireId?: string;
     nodeId?: string;
@@ -189,6 +221,7 @@ export interface NetlistReport {
         to: string;
         domain: ElectricalDomain;
         cableSpec: string;
+        label?: string;
         lengthPx: number;
         lengthM: number;
     }>;

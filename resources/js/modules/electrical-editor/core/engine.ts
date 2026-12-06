@@ -1,4 +1,5 @@
 import { getSymbolDefinition } from '../symbols/iecLibrary';
+import { runExtendedSchematicChecks } from './validation';
 import type {
     BomRow,
     CableLengthSummaryRow,
@@ -7,9 +8,9 @@ import type {
     DiagramMode,
     ElectricalDomain,
     NetlistReport,
-    NetlistWarning,
     PortDefinition,
     SchematicNode,
+    StudyCheckContext,
     WallElement,
 } from './types';
 
@@ -40,11 +41,11 @@ export function createEmptyDocument(mode: DiagramMode, title: string): DiagramDo
             orientation: 'landscape',
         },
         layers: [
-            { id: 'layer-arch', name: 'Architecture (Murs/Pièces)', visible: true, locked: false, color: '#334155', kind: 'architecture' },
-            { id: 'layer-pv', name: 'Photovoltaïque DC', visible: true, locked: false, color: '#d97706', kind: 'pv' },
-            { id: 'layer-elec', name: 'Puissance & Distribution AC', visible: true, locked: false, color: '#0284c7', kind: 'electrical' },
-            { id: 'layer-cmd', name: 'Commande & Moteurs', visible: true, locked: false, color: '#7c3aed', kind: 'control' },
-            { id: 'layer-ann', name: 'Annotations & Cotes', visible: true, locked: false, color: '#475569', kind: 'annotations' },
+            { id: 'layer-arch', name: 'Architecture (Murs/Pièces)', visible: true, locked: false, color: '#52606D', kind: 'architecture' },
+            { id: 'layer-pv', name: 'Photovoltaïque DC', visible: true, locked: false, color: '#C4680E', kind: 'pv' },
+            { id: 'layer-elec', name: 'Puissance & Distribution AC', visible: true, locked: false, color: '#0D5C75', kind: 'electrical' },
+            { id: 'layer-cmd', name: 'Commande & Moteurs', visible: true, locked: false, color: '#1D63B8', kind: 'control' },
+            { id: 'layer-ann', name: 'Annotations & Cotes', visible: true, locked: false, color: '#15222E', kind: 'annotations' },
         ],
         nodes: [],
         wires: [],
@@ -167,6 +168,29 @@ export function addNodeToDocument(
     };
 }
 
+export function duplicateNodeInDocument(
+    doc: DiagramDocument,
+    nodeId: string,
+    offsetPx = 40
+): { doc: DiagramDocument; node: SchematicNode | null } {
+    const src = doc.nodes.find((n) => n.id === nodeId);
+    if (!src) return { doc, node: null };
+    const def = getSymbolDefinition(src.symbolType);
+    const prefix = def?.prefix ?? 'EL';
+    const copy: SchematicNode = {
+        ...src,
+        id: uid('node'),
+        designation: nextDesignation(doc.nodes, prefix),
+        x: src.x + offsetPx,
+        y: src.y + offsetPx,
+        props: { ...src.props },
+    };
+    return {
+        doc: { ...doc, nodes: [...doc.nodes, copy] },
+        node: copy,
+    };
+}
+
 export function rotateNode90(doc: DiagramDocument, nodeId: string): DiagramDocument {
     return {
         ...doc,
@@ -226,7 +250,7 @@ export function connectNodePorts(
         layerId: domain === 'DC' ? 'layer-pv' : domain === 'CONTROL' ? 'layer-cmd' : 'layer-elec',
         domain,
         cableSpec: domain === 'DC' ? '2x6 mm² H1Z2Z2-K' : domain === 'PE' ? '1x16 mm² V/J' : '3G2.5 mm² Cu XLPE',
-        label: '',
+        label: fromPort?.polarity ? `${fromPort.polarity}` : '',
     };
 
     return {
@@ -273,9 +297,11 @@ export function cableRunLengthMeters(run: CableRunPath, pixelsPerMeter = PIXELS_
     return Math.round((totalPx / Math.max(0.1, pixelsPerMeter)) * 100) / 100;
 }
 
-export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
+export function buildNetlistAndValidate(
+    doc: DiagramDocument,
+    studyContext?: StudyCheckContext | null
+): NetlistReport {
     const connections: NetlistReport['connections'] = [];
-    const warnings: NetlistWarning[] = [];
     const cableMap = new Map<string, CableLengthSummaryRow>();
     const ppm = Math.max(0.1, doc.architecture.pixelsPerMeter || PIXELS_PER_METER);
 
@@ -301,14 +327,7 @@ export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
     for (const wire of doc.wires) {
         const fromNode = nodeMap.get(wire.fromNodeId);
         const toNode = nodeMap.get(wire.toNodeId);
-        if (!fromNode || !toNode) {
-            warnings.push({
-                code: 'ORPHAN_WIRE',
-                message: `Conducteur ${wire.id} relié à un composant inexistant.`,
-                wireId: wire.id,
-            });
-            continue;
-        }
+        if (!fromNode || !toNode) continue;
 
         const fromDef = getSymbolDefinition(fromNode.symbolType);
         const toDef = getSymbolDefinition(toNode.symbolType);
@@ -316,16 +335,6 @@ export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
         const toPort = toDef?.ports.find((p) => p.id === wire.toPortId);
 
         if (fromPort && toPort) {
-            const pair = new Set([fromPort.domain, toPort.domain]);
-            const isAcMix = pair.has('AC_1P') && pair.has('AC_3P') && pair.size === 2;
-            if (fromPort.domain !== toPort.domain && !isAcMix) {
-                warnings.push({
-                    code: 'ELECTRICAL_DOMAIN_MISMATCH',
-                    message: `Incompatibilité de domaine électrique : ${fromNode.designation}.${fromPort.label} (${fromPort.domain}) relié à ${toNode.designation}.${toPort.label} (${toPort.domain}).`,
-                    wireId: wire.id,
-                });
-            }
-
             const p1 = getPortWorldPosition(fromNode, fromPort);
             const p2 = getPortWorldPosition(toNode, toPort);
             const pts = computeOrthogonalPoints(p1, p2);
@@ -341,6 +350,7 @@ export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
                 to: `${toNode.designation}.${toPort.label}`,
                 domain: wire.domain,
                 cableSpec: wire.cableSpec,
+                label: wire.label || undefined,
                 lengthPx: Math.round(lengthPx),
                 lengthM,
             });
@@ -354,6 +364,8 @@ export function buildNetlistAndValidate(doc: DiagramDocument): NetlistReport {
             addCableMetric(run.cableSpec, run.domain, meters);
         }
     }
+
+    const warnings = runExtendedSchematicChecks(doc, studyContext);
 
     return {
         connections,

@@ -1,124 +1,125 @@
-import { computeOrthogonalPoints, getPortWorldPosition } from '../core/engine';
-import type { DiagramDocument } from '../core/types';
+import {
+    cableRunLengthMeters,
+    computeOrthogonalPoints,
+    getPortWorldPosition,
+    PIXELS_PER_METER,
+} from '../core/engine';
+import type { DiagramDocument, SchematicNode } from '../core/types';
 import { getSymbolDefinition } from '../symbols/iecLibrary';
 
-/**
- * Generates an AutoCAD R12 (AC1009) ASCII DXF file preserving layers, architectural walls,
- * rooms, electrical symbols, orthogonal wires, and designations.
- */
-export function exportDocumentToDxf(doc: DiagramDocument, canvasHeight = 760): string {
-    const out: string[] = [];
-    const pushPair = (code: number, value: string | number) => {
-        out.push(String(code), String(value));
-    };
+const CANVAS_HEIGHT = 760;
 
-    const flipY = (y: number) => Math.round((canvasHeight - y) * 100) / 100;
+function dxfY(y: number): number {
+    return CANVAS_HEIGHT - y;
+}
 
-    // HEADER
-    pushPair(0, 'SECTION');
-    pushPair(2, 'HEADER');
-    pushPair(9, '$ACADVER');
-    pushPair(1, 'AC1009');
-    pushPair(0, 'ENDSEC');
+function dxfLine(layer: string, x1: number, y1: number, x2: number, y2: number): string {
+    return [
+        '0', 'LINE',
+        '8', layer,
+        '10', x1.toFixed(2),
+        '20', dxfY(y1).toFixed(2),
+        '11', x2.toFixed(2),
+        '21', dxfY(y2).toFixed(2),
+    ].join('\n');
+}
 
-    // TABLES (Layers)
-    pushPair(0, 'SECTION');
-    pushPair(2, 'TABLES');
-    pushPair(0, 'TABLE');
-    pushPair(2, 'LAYER');
-    pushPair(70, doc.layers.length);
-    const layerColorMap: Record<string, number> = {
-        architecture: 7,
-        pv: 2,
-        electrical: 5,
-        control: 6,
-        annotations: 8,
-    };
-    for (const layer of doc.layers) {
-        pushPair(0, 'LAYER');
-        pushPair(2, layer.id.toUpperCase());
-        pushPair(70, 0);
-        pushPair(62, layerColorMap[layer.kind] ?? 7);
-        pushPair(6, 'CONTINUOUS');
+function dxfRect(layer: string, x: number, y: number, w: number, h: number): string {
+    return [
+        dxfLine(layer, x, y, x + w, y),
+        dxfLine(layer, x + w, y, x + w, y + h),
+        dxfLine(layer, x + w, y + h, x, y + h),
+        dxfLine(layer, x, y + h, x, y),
+    ].join('\n');
+}
+
+function dxfCircle(layer: string, cx: number, cy: number, r: number): string {
+    return [
+        '0', 'CIRCLE',
+        '8', layer,
+        '10', cx.toFixed(2),
+        '20', dxfY(cy).toFixed(2),
+        '40', r.toFixed(2),
+    ].join('\n');
+}
+
+function dxfText(layer: string, x: number, y: number, text: string, height = 10): string {
+    return [
+        '0', 'TEXT',
+        '8', layer,
+        '10', x.toFixed(2),
+        '20', dxfY(y).toFixed(2),
+        '40', height.toFixed(2),
+        '1', text.replace(/\r?\n/g, ' '),
+    ].join('\n');
+}
+
+function rotateLocalPoint(
+    node: SchematicNode,
+    lx: number,
+    ly: number,
+    w: number,
+    h: number
+): { x: number; y: number } {
+    const cx = w / 2;
+    const cy = h / 2;
+    const dx = lx - cx;
+    const dy = ly - cy;
+
+    let rx = dx;
+    let ry = dy;
+    if (node.rotation === 90) {
+        rx = -dy;
+        ry = dx;
+    } else if (node.rotation === 180) {
+        rx = -dx;
+        ry = -dy;
+    } else if (node.rotation === 270) {
+        rx = dy;
+        ry = -dx;
     }
-    pushPair(0, 'ENDTAB');
-    pushPair(0, 'ENDSEC');
 
-    // ENTITIES
-    pushPair(0, 'SECTION');
-    pushPair(2, 'ENTITIES');
+    return { x: node.x + cx + rx, y: node.y + cy + ry };
+}
 
-    const emitLine = (layer: string, x1: number, y1: number, x2: number, y2: number) => {
-        pushPair(0, 'LINE');
-        pushPair(8, layer.toUpperCase());
-        pushPair(10, x1);
-        pushPair(20, flipY(y1));
-        pushPair(11, x2);
-        pushPair(21, flipY(y2));
-    };
+/**
+ * Generates an AutoCAD R12 (AC1009) ASCII DXF with accurate 90°/180°/270° node rotation.
+ */
+export function exportDocumentToDxf(doc: DiagramDocument): string {
+    const entities: string[] = [];
+    const nodeMap = new Map(doc.nodes.map((n) => [n.id, n]));
+    const layerName = (id: string) =>
+        (doc.layers.find((l) => l.id === id)?.kind ?? 'ELECTRICAL').toUpperCase();
 
-    const emitCircle = (layer: string, cx: number, cy: number, r: number) => {
-        pushPair(0, 'CIRCLE');
-        pushPair(8, layer.toUpperCase());
-        pushPair(10, cx);
-        pushPair(20, flipY(cy));
-        pushPair(40, r);
-    };
+    // Drawing frame
+    entities.push(dxfRect('FRAME', 10, 10, 1180, 740));
+    entities.push(
+        dxfText(
+            'FRAME',
+            24,
+            742,
+            `${doc.metadata.drawingNumber} - ${doc.metadata.title} (${doc.metadata.revision}) - ${doc.metadata.standard}`,
+            12
+        )
+    );
 
-    const emitText = (layer: string, x: number, y: number, height: number, text: string) => {
-        pushPair(0, 'TEXT');
-        pushPair(8, layer.toUpperCase());
-        pushPair(10, x);
-        pushPair(20, flipY(y));
-        pushPair(40, height);
-        pushPair(1, text);
-    };
-
-    // Architecture Walls, Imported Vectors & Rooms
+    // Imported DXF background vectors
     if (doc.architecture.importedVectors) {
         for (const l of doc.architecture.importedVectors.lines) {
-            emitLine('layer-arch', l.x1, l.y1, l.x2, l.y2);
+            entities.push(dxfLine('IMPORTED_PLAN', l.x1, l.y1, l.x2, l.y2));
         }
         for (const c of doc.architecture.importedVectors.circles) {
-            emitCircle('layer-arch', c.cx, c.cy, c.r);
+            entities.push(dxfCircle('IMPORTED_PLAN', c.cx, c.cy, c.r));
         }
-        for (const t of doc.architecture.importedVectors.texts) {
-            emitText('layer-arch', t.x, t.y, t.size ?? 8, t.text);
-        }
-    }
-    for (const wall of doc.architecture.walls) {
-        emitLine(wall.layerId, wall.x1, wall.y1, wall.x2, wall.y2);
-    }
-    for (const room of doc.architecture.rooms) {
-        emitLine(room.layerId, room.x, room.y, room.x + room.width, room.y);
-        emitLine(room.layerId, room.x + room.width, room.y, room.x + room.width, room.y + room.height);
-        emitLine(room.layerId, room.x + room.width, room.y + room.height, room.x, room.y + room.height);
-        emitLine(room.layerId, room.x, room.y + room.height, room.x, room.y);
-        emitText(room.layerId, room.x + 8, room.y + 18, 8, room.name);
     }
 
-    // Nodes
-    const nodeMap = new Map(doc.nodes.map((n) => [n.id, n]));
-    for (const node of doc.nodes) {
-        const def = getSymbolDefinition(node.symbolType);
-        if (!def) continue;
-        for (const prim of def.primitives) {
-            if (prim.kind === 'rect') {
-                const x1 = node.x + prim.x;
-                const y1 = node.y + prim.y;
-                const x2 = x1 + prim.w;
-                const y2 = y1 + prim.h;
-                emitLine(node.layerId, x1, y1, x2, y1);
-                emitLine(node.layerId, x2, y1, x2, y2);
-                emitLine(node.layerId, x2, y2, x1, y2);
-                emitLine(node.layerId, x1, y2, x1, y1);
-            } else if (prim.kind === 'line') {
-                emitLine(node.layerId, node.x + prim.x1, node.y + prim.y1, node.x + prim.x2, node.y + prim.y2);
-            } else if (prim.kind === 'circle') {
-                emitCircle(node.layerId, node.x + prim.cx, node.y + prim.cy, prim.r);
-            }
-        }
-        emitText(node.layerId, node.x, node.y - 6, 8, node.designation);
+    // Architectural rooms & walls
+    for (const room of doc.architecture.rooms) {
+        entities.push(dxfRect('ARCHITECTURE', room.x, room.y, room.width, room.height));
+        entities.push(dxfText('ARCHITECTURE', room.x + 8, room.y + 18, room.name, 10));
+    }
+    for (const wall of doc.architecture.walls) {
+        entities.push(dxfLine('ARCHITECTURE', wall.x1, wall.y1, wall.x2, wall.y2));
     }
 
     // Wires
@@ -134,28 +135,77 @@ export function exportDocumentToDxf(doc: DiagramDocument, canvasHeight = 760): s
             getPortWorldPosition(fromNode, fromPort),
             getPortWorldPosition(toNode, toPort)
         );
-        for (let i = 1; i < pts.length; i++) {
-            emitLine(wire.layerId, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+        const layer = layerName(wire.layerId);
+        for (let i = 0; i < pts.length - 1; i++) {
+            entities.push(dxfLine(layer, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y));
+        }
+        const mid = pts[1];
+        const caption = [wire.label, wire.cableSpec].filter(Boolean).join(' · ');
+        if (caption) {
+            entities.push(dxfText('ANNOTATIONS', mid.x + 4, mid.y - 4, caption, 8));
         }
     }
 
-    // Multi-segment cable runs (architectural routing along walls)
+    // Multi-segment cable runs
+    const ppm = Math.max(0.1, doc.architecture.pixelsPerMeter || PIXELS_PER_METER);
     for (const run of doc.cableRuns ?? []) {
-        for (let i = 1; i < run.points.length; i++) {
-            emitLine(run.layerId, run.points[i - 1].x, run.points[i - 1].y, run.points[i].x, run.points[i].y);
+        if (run.points.length < 2) continue;
+        const layer = layerName(run.layerId);
+        for (let i = 0; i < run.points.length - 1; i++) {
+            entities.push(
+                dxfLine(layer, run.points[i].x, run.points[i].y, run.points[i + 1].x, run.points[i + 1].y)
+            );
         }
-        if (run.points.length > 0 && (run.label || run.cableSpec)) {
-            emitText(run.layerId, run.points[0].x, run.points[0].y - 6, 7, run.label || run.cableSpec);
+        const mid = run.points[Math.floor(run.points.length / 2)];
+        const meters = cableRunLengthMeters(run, ppm);
+        entities.push(
+            dxfText('ANNOTATIONS', mid.x + 4, mid.y - 4, `${run.label || run.cableSpec} (${meters.toFixed(1)} m)`, 8)
+        );
+    }
+
+    // Symbols (with accurate 90/180/270° rotation applied)
+    for (const node of doc.nodes) {
+        const def = getSymbolDefinition(node.symbolType);
+        if (!def) continue;
+        const layer = layerName(node.layerId);
+
+        for (const p of def.primitives) {
+            if (p.kind === 'rect') {
+                const c1 = rotateLocalPoint(node, p.x, p.y, def.width, def.height);
+                const c2 = rotateLocalPoint(node, p.x + p.w, p.y, def.width, def.height);
+                const c3 = rotateLocalPoint(node, p.x + p.w, p.y + p.h, def.width, def.height);
+                const c4 = rotateLocalPoint(node, p.x, p.y + p.h, def.width, def.height);
+                entities.push(dxfLine(layer, c1.x, c1.y, c2.x, c2.y));
+                entities.push(dxfLine(layer, c2.x, c2.y, c3.x, c3.y));
+                entities.push(dxfLine(layer, c3.x, c3.y, c4.x, c4.y));
+                entities.push(dxfLine(layer, c4.x, c4.y, c1.x, c1.y));
+            } else if (p.kind === 'line') {
+                const p1 = rotateLocalPoint(node, p.x1, p.y1, def.width, def.height);
+                const p2 = rotateLocalPoint(node, p.x2, p.y2, def.width, def.height);
+                entities.push(dxfLine(layer, p1.x, p1.y, p2.x, p2.y));
+            } else if (p.kind === 'circle') {
+                const center = rotateLocalPoint(node, p.cx, p.cy, def.width, def.height);
+                entities.push(dxfCircle(layer, center.x, center.y, p.r));
+            }
         }
+        entities.push(dxfText('ANNOTATIONS', node.x, node.y - 6, node.designation, 9));
     }
 
     // Annotations
     for (const ann of doc.annotations) {
-        emitText(ann.layerId, ann.x, ann.y, ann.fontSize, ann.text);
+        entities.push(dxfText('ANNOTATIONS', ann.x, ann.y, ann.text, ann.fontSize));
     }
 
-    pushPair(0, 'ENDSEC');
-    pushPair(0, 'EOF');
-
-    return out.join('\n') + '\n';
+    return [
+        '0', 'SECTION',
+        '2', 'HEADER',
+        '9', '$ACADVER',
+        '1', 'AC1009',
+        '0', 'ENDSEC',
+        '0', 'SECTION',
+        '2', 'ENTITIES',
+        ...entities,
+        '0', 'ENDSEC',
+        '0', 'EOF',
+    ].join('\n');
 }

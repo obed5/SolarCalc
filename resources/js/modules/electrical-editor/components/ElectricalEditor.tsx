@@ -1,17 +1,21 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     AlignHorizontalJustifyStart,
     AlignVerticalJustifyStart,
     AlertTriangle,
+    Copy,
     Download,
     Eye,
     EyeOff,
     FileCode2,
     FileDown,
     Grid,
+    Image as ImageIcon,
     Layers,
     Lock,
     MousePointer2,
+    PanelLeft,
+    PanelRight,
     Plus,
     Redo2,
     RotateCw,
@@ -37,6 +41,7 @@ import {
     computeOrthogonalPoints,
     connectNodePorts,
     deleteNodeAndWires,
+    duplicateNodeInDocument,
     extractBom,
     getPortWorldPosition,
     roomAreaSqMeters,
@@ -45,11 +50,11 @@ import {
     uid,
     wallLengthMeters,
 } from '../core/engine';
-import type { DiagramDocument, ElectricalDomain, SchematicNode } from '../core/types';
+import type { DiagramDocument, ElectricalDomain, SchematicNode, StudyCheckContext } from '../core/types';
 import { exportDocumentToDxf } from '../exporters/dxfExporter';
+import { exportDocumentToPng } from '../exporters/pngExporter';
 import { exportDocumentToSvg } from '../exporters/svgExporter';
 import { parseDxfToImportedVectors } from '../importers/dxfImporter';
-import { inspectPdfPageCount, renderPdfPageToPngFile } from '../importers/pdfImporter';
 import { getSymbolDefinition, IEC_SYMBOL_LIBRARY } from '../symbols/iecLibrary';
 
 type EditorTool = 'select' | 'wire' | 'cable_run' | 'wall' | 'room' | 'door' | 'window' | 'annotation' | 'calibrate';
@@ -68,6 +73,7 @@ interface ElectricalEditorProps {
     saving?: boolean;
     pdfExportUrl: string;
     underlayUploadUrl: string;
+    studyContext?: StudyCheckContext | null;
     onSave: (payload: SavePayload) => void;
 }
 
@@ -85,11 +91,15 @@ export default function ElectricalEditor({
     saving = false,
     pdfExportUrl,
     underlayUploadUrl,
+    studyContext = null,
     onSave,
 }: ElectricalEditorProps) {
     const [doc, setDoc] = useState<DiagramDocument>(initialDocument);
     const [past, setPast] = useState<DiagramDocument[]>([]);
     const [future, setFuture] = useState<DiagramDocument[]>([]);
+    const [isDirty, setIsDirty] = useState(false);
+    const [showLeftPanel, setShowLeftPanel] = useState(true);
+    const [showRightPanel, setShowRightPanel] = useState(true);
 
     const [tool, setTool] = useState<EditorTool>('select');
     const [zoom, setZoom] = useState(1);
@@ -119,6 +129,7 @@ export default function ElectricalEditor({
     const commitDoc = (next: DiagramDocument) => {
         setPast((prev) => [...prev.slice(-29), doc]);
         setFuture([]);
+        setIsDirty(true);
         setDoc(next);
     };
 
@@ -138,7 +149,7 @@ export default function ElectricalEditor({
         setDoc(next);
     };
 
-    const netlist = useMemo(() => buildNetlistAndValidate(doc), [doc]);
+    const netlist = useMemo(() => buildNetlistAndValidate(doc, studyContext), [doc, studyContext]);
     const bom = useMemo(() => extractBom(doc), [doc]);
     const nodeMap = useMemo(() => new Map(doc.nodes.map((n) => [n.id, n])), [doc.nodes]);
     const visibleLayers = useMemo(() => new Set(doc.layers.filter((l) => l.visible).map((l) => l.id)), [doc.layers]);
@@ -386,6 +397,7 @@ export default function ElectricalEditor({
             change_note: changeNote.trim() || 'Mise à jour schéma',
         });
         setChangeNote('');
+        setIsDirty(false);
     };
 
     const handleExportSvg = () => {
@@ -397,6 +409,63 @@ export default function ElectricalEditor({
         const dxf = exportDocumentToDxf(doc);
         triggerDownload(dxf, `${doc.metadata.title.replace(/\s+/g, '_')}.dxf`, 'application/dxf');
     };
+
+    const handleExportPng = async () => {
+        try {
+            await exportDocumentToPng(doc, `${doc.metadata.title.replace(/\s+/g, '_')}.png`);
+        } catch (err) {
+            setImportStatusMsg(err instanceof Error ? err.message : 'Échec export PNG.');
+        }
+    };
+
+    const handleDuplicateSelected = () => {
+        if (!selectedNode || !canEdit) return;
+        const { doc: next, node } = duplicateNodeInDocument(doc, selectedNode.id);
+        if (node) {
+            commitDoc(next);
+            setSelectedNodeIds([node.id]);
+        }
+    };
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                if (e.shiftKey) redo();
+                else undo();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                e.preventDefault();
+                redo();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && selectedNode && canEdit) {
+                e.preventDefault();
+                handleDuplicateSelected();
+            } else if (e.key === 'Escape') {
+                setTool('select');
+                setWireStart(null);
+                setWallStart(null);
+                setDraftCablePoints([]);
+                setCalibrateStart(null);
+            } else if ((e.key === 'Delete' || e.key === 'Backspace') && canEdit) {
+                if (selectedNode) {
+                    e.preventDefault();
+                    commitDoc(deleteNodeAndWires(doc, selectedNode.id));
+                    setSelectedNodeIds([]);
+                } else if (selectedWire) {
+                    e.preventDefault();
+                    commitDoc({ ...doc, wires: doc.wires.filter((w) => w.id !== selectedWire.id) });
+                    setSelectedWireId(null);
+                }
+            } else if (e.key.toLowerCase() === 'r' && selectedNode && canEdit) {
+                e.preventDefault();
+                commitDoc(rotateNode90(doc, selectedNode.id));
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    });
 
     const handleFloorplanFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -431,6 +500,7 @@ export default function ElectricalEditor({
 
             let uploadFile = file;
             if (lower.endsWith('.pdf')) {
+                const { inspectPdfPageCount, renderPdfPageToPngFile } = await import('../importers/pdfImporter');
                 const pageCount = await inspectPdfPageCount(file);
                 let chosenPage = 1;
                 if (pageCount > 1) {
@@ -493,9 +563,9 @@ export default function ElectricalEditor({
     const filteredSymbols = IEC_SYMBOL_LIBRARY.filter((s) => s.category === activeCategory);
 
     return (
-        <div className="flex h-[78vh] min-h-[600px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+        <div className="flex h-[78vh] min-h-[600px] flex-col overflow-hidden rounded border border-border bg-surface">
             {/* Top CAD Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3 py-2 text-xs text-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 py-2 text-xs text-sidebar-text">
                 <div className="flex flex-wrap items-center gap-1">
                     {[
                         { id: 'select' as const, label: 'Sélection', icon: MousePointer2 },
@@ -525,10 +595,10 @@ export default function ElectricalEditor({
                                         setImportStatusMsg('Tracé gaine/câble multi-segments : cliquez le long des murs puis cliquez « Terminer tracé » (ou double-clic).');
                                     }
                                 }}
-                                className={`inline-flex items-center gap-1 rounded px-2.5 py-1.5 font-medium transition ${
+                                className={`inline-flex cursor-pointer items-center gap-1 rounded px-2.5 py-1.5 font-medium transition ${
                                     tool === t.id
-                                        ? 'bg-amber-500 text-slate-950'
-                                        : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                                        ? 'bg-accent text-white'
+                                        : 'bg-sidebar-surface text-sidebar-text hover:opacity-90'
                                 }`}
                             >
                                 <Icon className="h-3.5 w-3.5" />
@@ -537,55 +607,70 @@ export default function ElectricalEditor({
                         );
                     })}
 
-                    <span className="mx-1 h-5 w-px bg-slate-700" />
+                    <span className="mx-1 h-5 w-px bg-sidebar-border" />
 
                     <button
                         type="button"
                         onClick={undo}
                         disabled={past.length === 0}
-                        title="Annuler"
-                        className="rounded p-1.5 hover:bg-slate-800 disabled:opacity-40"
+                        title="Annuler (Ctrl+Z)"
+                        aria-label="Annuler"
+                        className="rounded p-1.5 hover:bg-sidebar-surface disabled:opacity-40"
                     >
-                        <Undo2 className="h-3.5 w-3.5" />
+                        <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                         type="button"
                         onClick={redo}
                         disabled={future.length === 0}
-                        title="Rétablir"
-                        className="rounded p-1.5 hover:bg-slate-800 disabled:opacity-40"
+                        title="Rétablir (Ctrl+Y)"
+                        aria-label="Rétablir"
+                        className="rounded p-1.5 hover:bg-sidebar-surface disabled:opacity-40"
                     >
-                        <Redo2 className="h-3.5 w-3.5" />
+                        <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                         type="button"
                         onClick={() => selectedNode && commitDoc(rotateNode90(doc, selectedNode.id))}
                         disabled={!selectedNode || !canEdit}
-                        title="Rotation 90°"
-                        className="rounded p-1.5 hover:bg-slate-800 disabled:opacity-40"
+                        title="Rotation 90° (touche R)"
+                        aria-label="Pivoter le composant de 90 degrés"
+                        className="rounded p-1.5 hover:bg-sidebar-surface disabled:opacity-40"
                     >
-                        <RotateCw className="h-3.5 w-3.5" />
+                        <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleDuplicateSelected}
+                        disabled={!selectedNode || !canEdit}
+                        title="Dupliquer le composant (Ctrl+D)"
+                        aria-label="Dupliquer le composant sélectionné"
+                        className="rounded p-1.5 hover:bg-sidebar-surface disabled:opacity-40"
+                    >
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                         type="button"
                         onClick={() => commitDoc(alignSelectedNodes(doc, selectedNodeIds, 'left'))}
                         disabled={selectedNodeIds.length < 2 || !canEdit}
                         title="Aligner à gauche (Shift+clic multi-sélection)"
-                        className="rounded p-1.5 hover:bg-slate-800 disabled:opacity-40"
+                        aria-label="Aligner à gauche"
+                        className="rounded p-1.5 hover:bg-sidebar-surface disabled:opacity-40"
                     >
-                        <AlignHorizontalJustifyStart className="h-3.5 w-3.5" />
+                        <AlignHorizontalJustifyStart className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                         type="button"
                         onClick={() => commitDoc(alignSelectedNodes(doc, selectedNodeIds, 'top'))}
                         disabled={selectedNodeIds.length < 2 || !canEdit}
                         title="Aligner en haut"
-                        className="rounded p-1.5 hover:bg-slate-800 disabled:opacity-40"
+                        aria-label="Aligner en haut"
+                        className="rounded p-1.5 hover:bg-sidebar-surface disabled:opacity-40"
                     >
-                        <AlignVerticalJustifyStart className="h-3.5 w-3.5" />
+                        <AlignVerticalJustifyStart className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
 
-                    <span className="mx-1 h-5 w-px bg-slate-700" />
+                    <span className="mx-1 h-5 w-px bg-sidebar-border" />
 
                     <button
                         type="button"
@@ -594,30 +679,48 @@ export default function ElectricalEditor({
                             setSnapEnabled((v) => !v);
                         }}
                         className={`inline-flex items-center gap-1 rounded px-2 py-1 ${
-                            snapEnabled ? 'bg-slate-700 text-amber-300' : 'text-slate-400 hover:bg-slate-800'
+                            snapEnabled ? 'bg-sidebar-surface text-accent' : 'text-sidebar-muted hover:bg-sidebar-surface'
                         }`}
                         title="Grille magnétique"
                     >
-                        <Grid className="h-3.5 w-3.5" />
+                        <Grid className="h-3.5 w-3.5" aria-hidden="true" />
                         Grille
                     </button>
-                    <button type="button" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))} className="rounded p-1.5 hover:bg-slate-800">
-                        <ZoomOut className="h-3.5 w-3.5" />
+                    <button type="button" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))} aria-label="Zoom arrière" className="rounded p-1.5 hover:bg-sidebar-surface">
+                        <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <span className="font-mono text-[11px] tabular-nums">{Math.round(zoom * 100)}%</span>
-                    <button type="button" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.15).toFixed(2)))} className="rounded p-1.5 hover:bg-slate-800">
-                        <ZoomIn className="h-3.5 w-3.5" />
+                    <button type="button" onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.15).toFixed(2)))} aria-label="Zoom avant" className="rounded p-1.5 hover:bg-sidebar-surface">
+                        <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                 </div>
 
-                {/* Right actions: Import, Export & Save */}
+                {/* Right actions: Panels, Import, Export & Save */}
                 <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setShowLeftPanel((v) => !v)}
+                        title="Afficher / masquer la bibliothèque"
+                        aria-label="Basculer panneau bibliothèque"
+                        className="rounded bg-sidebar-surface p-1.5 text-sidebar-text hover:opacity-90"
+                    >
+                        <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowRightPanel((v) => !v)}
+                        title="Afficher / masquer l'inspecteur"
+                        aria-label="Basculer panneau inspecteur"
+                        className="rounded bg-sidebar-surface p-1.5 text-sidebar-text hover:opacity-90"
+                    >
+                        <PanelRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                     {canEdit && (
                         <>
                             <input
                                 ref={fileInputRef}
                                 type="file"
-                                accept=".pdf,.png,.jpg,.jpeg,.webp,.svg,.dxf"
+                                accept=".pdf,.png,.jpg,.jpeg,.webp,.dxf"
                                 onChange={handleFloorplanFileChange}
                                 className="hidden"
                             />
@@ -625,51 +728,64 @@ export default function ElectricalEditor({
                                 type="button"
                                 disabled={importingPlan}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="inline-flex items-center gap-1 rounded bg-sky-600 px-2.5 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
-                                title="Importer un plan d'architecte : PDF, PNG, JPG, SVG ou DXF"
+                                className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1.5 font-medium text-primary-contrast hover:bg-primary-hover disabled:opacity-50"
+                                title="Importer un plan d'architecte : PDF, PNG, JPG, WebP ou DXF ASCII"
                             >
-                                <Upload className="h-3.5 w-3.5" />
-                                {importingPlan ? 'Import...' : 'Importer Plan'}
+                                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                                {importingPlan ? 'Import…' : 'Importer Plan'}
                             </button>
                         </>
                     )}
                     <button
                         type="button"
                         onClick={handleExportSvg}
-                        className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1.5 font-medium hover:bg-slate-700"
+                        className="inline-flex items-center gap-1 rounded bg-sidebar-surface px-2 py-1.5 font-medium hover:opacity-90"
                     >
-                        <Download className="h-3.5 w-3.5" /> SVG
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" /> SVG
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleExportPng}
+                        className="inline-flex items-center gap-1 rounded bg-sidebar-surface px-2 py-1.5 font-medium hover:opacity-90"
+                    >
+                        <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" /> PNG
                     </button>
                     <button
                         type="button"
                         onClick={handleExportDxf}
-                        className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1.5 font-medium hover:bg-slate-700"
+                        className="inline-flex items-center gap-1 rounded bg-sidebar-surface px-2 py-1.5 font-medium hover:opacity-90"
                     >
-                        <FileCode2 className="h-3.5 w-3.5" /> DXF
+                        <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" /> DXF
                     </button>
                     <a
                         href={pdfExportUrl}
-                        className="inline-flex items-center gap-1 rounded bg-slate-800 px-2.5 py-1.5 font-medium hover:bg-slate-700"
+                        className="inline-flex items-center gap-1 rounded bg-sidebar-surface px-2 py-1.5 font-medium hover:opacity-90"
                     >
-                        <FileDown className="h-3.5 w-3.5" /> PDF
+                        <FileDown className="h-3.5 w-3.5" aria-hidden="true" /> PDF
                     </a>
                     {canEdit && (
                         <>
+                            {isDirty && (
+                                <span className="rounded bg-accent px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                                    Modifié
+                                </span>
+                            )}
                             <input
                                 type="text"
+                                aria-label="Note de révision"
                                 value={changeNote}
                                 onChange={(e) => setChangeNote(e.target.value)}
-                                placeholder="Note de révision..."
-                                className="w-36 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-white placeholder:text-slate-400 focus:border-amber-500 focus:outline-none"
+                                placeholder="Note de révision…"
+                                className="w-36 rounded border border-sidebar-border bg-sidebar-surface px-2 py-1 text-xs text-sidebar-text placeholder:text-sidebar-muted focus:border-accent"
                             />
                             <button
                                 type="button"
                                 disabled={saving}
                                 onClick={handleSaveClick}
-                                className="inline-flex items-center gap-1 rounded bg-amber-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded bg-accent px-3 py-1.5 font-semibold text-white hover:bg-warning disabled:opacity-50"
                             >
-                                <Save className="h-3.5 w-3.5" />
-                                {saving ? 'Sauvegarde...' : 'Enregistrer'}
+                                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                                {saving ? 'Sauvegarde…' : 'Enregistrer'}
                             </button>
                         </>
                     )}
@@ -678,7 +794,7 @@ export default function ElectricalEditor({
 
             {/* Status / Calibration Banner */}
             {(importStatusMsg || draftCablePoints.length > 0) && (
-                <div className="flex items-center justify-between border-b border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
+                <div className="flex items-center justify-between border-b border-info/30 bg-info-soft px-3 py-1.5 text-xs text-text">
                     <span>
                         {draftCablePoints.length > 0
                             ? `Tracé câble en cours (${draftCablePoints.length} point(s)) — cliquez le long des murs puis validez.`
@@ -689,7 +805,7 @@ export default function ElectricalEditor({
                             <button
                                 type="button"
                                 onClick={finalizeCableRun}
-                                className="rounded bg-amber-500 px-2.5 py-0.5 text-[11px] font-semibold text-slate-950 hover:bg-amber-400"
+                                className="rounded bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-warning"
                             >
                                 Terminer tracé
                             </button>
@@ -700,7 +816,7 @@ export default function ElectricalEditor({
                                 setImportStatusMsg(null);
                                 setDraftCablePoints([]);
                             }}
-                            className="ml-2 text-[11px] font-semibold text-sky-700 hover:underline"
+                            className="ml-2 text-[11px] font-semibold text-primary hover:underline"
                         >
                             Fermer
                         </button>
@@ -711,15 +827,17 @@ export default function ElectricalEditor({
             {/* 3-pane Workspace */}
             <div className="flex min-h-0 flex-1">
                 {/* Left Palette & Layers */}
-                <div className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-slate-50">
-                    <div className="border-b border-slate-200 p-2.5">
-                        <div className="mb-1.5 text-[10px] font-semibold text-slate-500 uppercase">
+                {showLeftPanel && (
+                <div className="flex w-60 shrink-0 flex-col border-r border-border bg-bg">
+                    <div className="border-b border-border p-2.5">
+                        <div className="mb-1.5 text-[10px] font-semibold text-muted uppercase">
                             Bibliothèque IEC (glisser ou cliquer)
                         </div>
                         <select
+                            aria-label="Catégorie de symboles IEC"
                             value={activeCategory}
                             onChange={(e) => setActiveCategory(e.target.value)}
-                            className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                            className="w-full rounded border border-border-strong bg-surface px-2 py-1.5 text-xs text-text"
                         >
                             {Object.entries(categoryLabels).map(([k, v]) => (
                                 <option key={k} value={k}>
@@ -736,27 +854,27 @@ export default function ElectricalEditor({
                                 draggable={canEdit}
                                 onDragStart={(e) => e.dataTransfer.setData('application/x-solarcalc-symbol', sym.type)}
                                 onClick={() => handleQuickPlaceSymbol(sym.type)}
-                                className="flex cursor-grab items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/40"
+                                className="flex cursor-grab items-center justify-between rounded border border-border bg-surface px-2.5 py-2 text-xs transition hover:border-accent hover:bg-accent-soft/50"
                             >
-                                <span className="font-medium text-slate-800">{sym.name}</span>
-                                <span className="font-mono text-[10px] text-slate-400">{sym.prefix}</span>
+                                <span className="font-medium text-text">{sym.name}</span>
+                                <span className="font-mono text-[10px] text-muted">{sym.prefix}</span>
                             </div>
                         ))}
                     </div>
 
                     {/* Underlay & Scale Panel */}
                     {(doc.architecture.underlay || doc.architecture.importedVectors) && (
-                        <div className="border-t border-slate-200 bg-amber-50/50 p-2.5 text-[11px]">
-                            <div className="mb-1.5 flex items-center justify-between font-semibold text-slate-700">
-                                <span>Fond de plan & Échelle</span>
-                                <span className="font-mono text-[10px] text-amber-800">1m = {ppm.toFixed(1)}px</span>
+                        <div className="border-t border-border bg-accent-soft/50 p-2.5 text-[11px]">
+                            <div className="mb-1.5 flex items-center justify-between font-semibold text-text">
+                                <span>Fond de plan &amp; Échelle</span>
+                                <span className="font-mono text-[10px] text-accent">1m = {ppm.toFixed(1)}px</span>
                             </div>
                             {doc.architecture.underlay && (
                                 <div className="space-y-1.5">
-                                    <div className="truncate text-[10px] text-slate-600" title={doc.architecture.underlay.filename}>
+                                    <div className="truncate text-[10px] text-muted" title={doc.architecture.underlay.filename}>
                                         {doc.architecture.underlay.filename}
                                     </div>
-                                    <label className="flex items-center justify-between gap-2 text-[10px] text-slate-600">
+                                    <label className="flex items-center justify-between gap-2 text-[10px] text-muted">
                                         <span>Opacité ({Math.round(doc.architecture.underlay.opacity * 100)}%)</span>
                                         <input
                                             type="range"
@@ -775,13 +893,13 @@ export default function ElectricalEditor({
                                                     },
                                                 }));
                                             }}
-                                            className="w-24 accent-amber-500"
+                                            className="w-24 accent-accent"
                                         />
                                     </label>
                                     {canEdit && (
                                         <div className="space-y-1.5 pt-1">
                                             <div className="grid grid-cols-3 gap-1 text-[10px]">
-                                                <label className="text-slate-600">
+                                                <label className="text-muted">
                                                     X
                                                     <input
                                                         type="number"
@@ -798,10 +916,10 @@ export default function ElectricalEditor({
                                                                 },
                                                             }))
                                                         }
-                                                        className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1 py-0.5 font-mono"
+                                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-1 py-0.5 font-mono text-text"
                                                     />
                                                 </label>
-                                                <label className="text-slate-600">
+                                                <label className="text-muted">
                                                     Y
                                                     <input
                                                         type="number"
@@ -818,10 +936,10 @@ export default function ElectricalEditor({
                                                                 },
                                                             }))
                                                         }
-                                                        className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1 py-0.5 font-mono"
+                                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-1 py-0.5 font-mono text-text"
                                                     />
                                                 </label>
-                                                <label className="text-slate-600">
+                                                <label className="text-muted">
                                                     Larg.
                                                     <input
                                                         type="number"
@@ -843,7 +961,7 @@ export default function ElectricalEditor({
                                                                 },
                                                             }));
                                                         }}
-                                                        className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1 py-0.5 font-mono"
+                                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-1 py-0.5 font-mono text-text"
                                                     />
                                                 </label>
                                             </div>
@@ -864,7 +982,7 @@ export default function ElectricalEditor({
                                                             },
                                                         }))
                                                     }
-                                                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                                                    className="rounded border border-border-strong bg-surface px-2 py-0.5 text-[10px] font-medium text-text hover:bg-surface-raised"
                                                 >
                                                     Pivoter 90° ({doc.architecture.underlay.rotationDeg ?? 0}°)
                                                 </button>
@@ -876,7 +994,7 @@ export default function ElectricalEditor({
                                                             architecture: { ...doc.architecture, underlay: null },
                                                         })
                                                     }
-                                                    className="text-[10px] font-medium text-rose-600 hover:underline"
+                                                    className="text-[10px] font-medium text-danger hover:underline"
                                                 >
                                                     Retirer
                                                 </button>
@@ -886,7 +1004,7 @@ export default function ElectricalEditor({
                                 </div>
                             )}
                             {doc.architecture.importedVectors && (
-                                <div className="mt-1 flex items-center justify-between text-[10px] text-slate-600">
+                                <div className="mt-1 flex items-center justify-between text-[10px] text-muted">
                                     <span className="truncate">DXF: {doc.architecture.importedVectors.sourceFilename}</span>
                                     {canEdit && (
                                         <button
@@ -897,7 +1015,7 @@ export default function ElectricalEditor({
                                                     architecture: { ...doc.architecture, importedVectors: null },
                                                 })
                                             }
-                                            className="text-rose-600 hover:underline"
+                                            className="text-danger hover:underline"
                                         >
                                             Effacer
                                         </button>
@@ -908,23 +1026,23 @@ export default function ElectricalEditor({
                     )}
 
                     {/* Layers */}
-                    <div className="border-t border-slate-200 bg-white p-2.5">
-                        <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 uppercase">
-                            <Layers className="h-3.5 w-3.5" /> Calques
+                    <div className="border-t border-border bg-surface p-2.5">
+                        <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold text-muted uppercase">
+                            <Layers className="h-3.5 w-3.5" aria-hidden="true" /> Calques
                         </div>
                         <div className="space-y-1">
                             {doc.layers.map((layer) => (
                                 <div key={layer.id} className="flex items-center justify-between text-[11px]">
                                     <span className="flex items-center gap-1.5 truncate">
                                         <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: layer.color }} />
-                                        <span className="truncate text-slate-700">{layer.name}</span>
+                                        <span className="truncate text-text">{layer.name}</span>
                                     </span>
                                     <span className="flex items-center gap-1">
-                                        <button type="button" onClick={() => toggleLayer(layer.id, 'visible')} className="text-slate-500 hover:text-slate-900">
-                                            {layer.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-300" />}
+                                        <button type="button" onClick={() => toggleLayer(layer.id, 'visible')} aria-label={`Visibilité ${layer.name}`} className="text-muted hover:text-text">
+                                            {layer.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 opacity-40" />}
                                         </button>
-                                        <button type="button" onClick={() => toggleLayer(layer.id, 'locked')} className="text-slate-500 hover:text-slate-900">
-                                            {layer.locked ? <Lock className="h-3 w-3 text-amber-600" /> : <Unlock className="h-3 w-3 text-slate-300" />}
+                                        <button type="button" onClick={() => toggleLayer(layer.id, 'locked')} aria-label={`Verrouillage ${layer.name}`} className="text-muted hover:text-text">
+                                            {layer.locked ? <Lock className="h-3 w-3 text-accent" /> : <Unlock className="h-3 w-3 opacity-40" />}
                                         </button>
                                     </span>
                                 </div>
@@ -932,9 +1050,10 @@ export default function ElectricalEditor({
                         </div>
                     </div>
                 </div>
+                )}
 
                 {/* Center SVG Canvas */}
-                <div className="relative flex-1 overflow-auto bg-slate-100 p-4">
+                <div className="relative flex-1 overflow-auto bg-surface-raised p-4">
                     <svg
                         ref={svgRef}
                         width={1200 * zoom}
@@ -950,7 +1069,7 @@ export default function ElectricalEditor({
                         }}
                         onMouseMove={handleMouseMove}
                         onMouseUp={handleMouseUp}
-                        className="rounded-lg border border-slate-300 bg-white shadow-sm"
+                        className="rounded border border-border-strong bg-surface"
                     >
                         <defs>
                             <pattern id="solarcalc-grid" width={doc.metadata.gridSize} height={doc.metadata.gridSize} patternUnits="userSpaceOnUse">
@@ -1126,9 +1245,9 @@ export default function ElectricalEditor({
                                 >
                                     <polyline points={poly} fill="none" stroke="transparent" strokeWidth={10} />
                                     <polyline points={poly} fill="none" stroke={isSel ? '#ef4444' : color} strokeWidth={isSel ? 3 : 2} />
-                                    {wire.cableSpec && (
+                                    {(wire.label || wire.cableSpec) && (
                                         <text x={pts[1].x + 5} y={(pts[1].y + pts[2].y) / 2} fontSize={9} fill="#475569">
-                                            {wire.cableSpec}
+                                            {[wire.label, wire.cableSpec].filter(Boolean).join(' · ')}
                                         </text>
                                     )}
                                 </g>
@@ -1317,53 +1436,57 @@ export default function ElectricalEditor({
                 </div>
 
                 {/* Right Properties, Netlist & BOM Inspector */}
-                <div className="flex w-72 shrink-0 flex-col divide-y divide-slate-200 overflow-y-auto border-l border-slate-200 bg-white text-xs">
+                {showRightPanel && (
+                <div className="flex w-72 shrink-0 flex-col divide-y divide-border overflow-y-auto border-l border-border bg-surface text-xs">
                     <div className="p-3.5">
-                        <div className="mb-2 text-[10px] font-semibold text-slate-500 uppercase">Propriétés</div>
+                        <div className="mb-2 text-[10px] font-semibold text-muted uppercase">Propriétés</div>
                         {selectedNode ? (
                             <div className="space-y-2.5">
                                 <div>
-                                    <label className="block text-[11px] font-medium text-slate-600">Repère</label>
+                                    <label className="block text-[11px] font-medium text-muted">Repère</label>
                                     <input
                                         type="text"
                                         disabled={!canEdit}
                                         value={selectedNode.designation}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                            setIsDirty(true);
                                             setDoc((prev) => ({
                                                 ...prev,
                                                 nodes: prev.nodes.map((n) =>
                                                     n.id === selectedNode.id ? { ...n, designation: e.target.value } : n
                                                 ),
-                                            }))
-                                        }
-                                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                                            }));
+                                        }}
+                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-2 py-1 font-mono text-xs text-text"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-[11px] font-medium text-slate-600">Libellé</label>
+                                    <label className="block text-[11px] font-medium text-muted">Libellé</label>
                                     <input
                                         type="text"
                                         disabled={!canEdit}
                                         value={selectedNode.label}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                            setIsDirty(true);
                                             setDoc((prev) => ({
                                                 ...prev,
                                                 nodes: prev.nodes.map((n) =>
                                                     n.id === selectedNode.id ? { ...n, label: e.target.value } : n
                                                 ),
-                                            }))
-                                        }
-                                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                            }));
+                                        }}
+                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-2 py-1 text-xs text-text"
                                     />
                                 </div>
                                 {Object.entries(selectedNode.props).map(([k, v]) => (
                                     <div key={k}>
-                                        <label className="block text-[11px] font-medium text-slate-600">{k}</label>
+                                        <label className="block text-[11px] font-medium text-muted">{k}</label>
                                         <input
                                             type="text"
                                             disabled={!canEdit}
                                             value={v}
-                                            onChange={(e) =>
+                                            onChange={(e) => {
+                                                setIsDirty(true);
                                                 setDoc((prev) => ({
                                                     ...prev,
                                                     nodes: prev.nodes.map((n) =>
@@ -1371,9 +1494,9 @@ export default function ElectricalEditor({
                                                             ? { ...n, props: { ...n.props, [k]: e.target.value } }
                                                             : n
                                                     ),
-                                                }))
-                                            }
-                                            className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                                }));
+                                            }}
+                                            className="mt-0.5 w-full rounded border border-border-strong bg-surface px-2 py-1 text-xs text-text"
                                         />
                                     </div>
                                 ))}
@@ -1384,30 +1507,50 @@ export default function ElectricalEditor({
                                             commitDoc(deleteNodeAndWires(doc, selectedNode.id));
                                             setSelectedNodeIds([]);
                                         }}
-                                        className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded bg-rose-50 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
+                                        className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded border border-danger/30 bg-danger-soft px-2.5 py-1.5 font-medium text-danger hover:opacity-90"
                                     >
-                                        <Trash2 className="h-3.5 w-3.5" /> Supprimer ce composant
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Supprimer ce composant
                                     </button>
                                 )}
                             </div>
                         ) : selectedWire ? (
                             <div className="space-y-2.5">
-                                <div className="font-mono text-[11px] text-slate-500">Domaine : {selectedWire.domain}</div>
+                                <div className="font-mono text-xs text-muted">Domaine : {selectedWire.domain}</div>
                                 <div>
-                                    <label className="block text-[11px] font-medium text-slate-600">Spécification câble</label>
+                                    <label className="block text-xs font-medium text-text">Repère / Polarité conducteur</label>
+                                    <input
+                                        type="text"
+                                        disabled={!canEdit}
+                                        value={selectedWire.label}
+                                        onChange={(e) => {
+                                            setIsDirty(true);
+                                            setDoc((prev) => ({
+                                                ...prev,
+                                                wires: prev.wires.map((w) =>
+                                                    w.id === selectedWire.id ? { ...w, label: e.target.value } : w
+                                                ),
+                                            }));
+                                        }}
+                                        placeholder="Ex. L1/N/PE ou PV+"
+                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-2 py-1 font-mono text-xs text-text"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-text">Spécification câble</label>
                                     <input
                                         type="text"
                                         disabled={!canEdit}
                                         value={selectedWire.cableSpec}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                            setIsDirty(true);
                                             setDoc((prev) => ({
                                                 ...prev,
                                                 wires: prev.wires.map((w) =>
                                                     w.id === selectedWire.id ? { ...w, cableSpec: e.target.value } : w
                                                 ),
-                                            }))
-                                        }
-                                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                                            }));
+                                        }}
+                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-2 py-1 font-mono text-xs text-text"
                                     />
                                 </div>
                                 {canEdit && (
@@ -1417,49 +1560,51 @@ export default function ElectricalEditor({
                                             commitDoc({ ...doc, wires: doc.wires.filter((w) => w.id !== selectedWire.id) });
                                             setSelectedWireId(null);
                                         }}
-                                        className="inline-flex w-full items-center justify-center gap-1 rounded bg-rose-50 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
+                                        className="inline-flex w-full items-center justify-center gap-1 rounded border border-danger/30 bg-danger-soft px-2.5 py-1.5 font-medium text-danger hover:opacity-90"
                                     >
-                                        <Trash2 className="h-3.5 w-3.5" /> Supprimer le conducteur
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Supprimer le conducteur
                                     </button>
                                 )}
                             </div>
                         ) : selectedCableRun ? (
                             <div className="space-y-2.5">
-                                <div className="font-mono text-[11px] font-semibold text-sky-700">
+                                <div className="font-mono text-[11px] font-semibold text-primary">
                                     Gaine / Câble : {cableRunLengthMeters(selectedCableRun, ppm)} m
                                 </div>
                                 <div>
-                                    <label className="block text-[11px] font-medium text-slate-600">Libellé / Circuit</label>
+                                    <label className="block text-[11px] font-medium text-muted">Libellé / Circuit</label>
                                     <input
                                         type="text"
                                         disabled={!canEdit}
                                         value={selectedCableRun.label}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                            setIsDirty(true);
                                             setDoc((prev) => ({
                                                 ...prev,
                                                 cableRuns: (prev.cableRuns ?? []).map((c) =>
                                                     c.id === selectedCableRun.id ? { ...c, label: e.target.value } : c
                                                 ),
-                                            }))
-                                        }
-                                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                            }));
+                                        }}
+                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-2 py-1 text-xs text-text"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-[11px] font-medium text-slate-600">Section / Type câble</label>
+                                    <label className="block text-[11px] font-medium text-muted">Section / Type câble</label>
                                     <input
                                         type="text"
                                         disabled={!canEdit}
                                         value={selectedCableRun.cableSpec}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                            setIsDirty(true);
                                             setDoc((prev) => ({
                                                 ...prev,
                                                 cableRuns: (prev.cableRuns ?? []).map((c) =>
                                                     c.id === selectedCableRun.id ? { ...c, cableSpec: e.target.value } : c
                                                 ),
-                                            }))
-                                        }
-                                        className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+                                            }));
+                                        }}
+                                        className="mt-0.5 w-full rounded border border-border-strong bg-surface px-2 py-1 font-mono text-xs text-text"
                                     />
                                 </div>
                                 {canEdit && (
@@ -1472,14 +1617,14 @@ export default function ElectricalEditor({
                                             });
                                             setSelectedCableRunId(null);
                                         }}
-                                        className="inline-flex w-full items-center justify-center gap-1 rounded bg-rose-50 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-100"
+                                        className="inline-flex w-full items-center justify-center gap-1 rounded border border-danger/30 bg-danger-soft px-2.5 py-1.5 font-medium text-danger hover:opacity-90"
                                     >
-                                        <Trash2 className="h-3.5 w-3.5" /> Supprimer le tracé
+                                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Supprimer le tracé
                                     </button>
                                 )}
                             </div>
                         ) : (
-                            <p className="text-slate-400">
+                            <p className="text-muted">
                                 Cliquez sur un symbole ou un fil pour éditer ses propriétés. Cliquez sur deux ports pour créer une connexion électrique réelle.
                             </p>
                         )}
@@ -1487,21 +1632,31 @@ export default function ElectricalEditor({
 
                     {/* Live Netlist Validation */}
                     <div className="p-3.5">
-                        <div className="mb-2 flex items-center justify-between text-[10px] font-semibold text-slate-500 uppercase">
-                            <span>Netlist électrique</span>
-                            <span className="font-mono">{netlist.connections.length} liaison(s)</span>
+                        <div className="mb-2 flex items-center justify-between font-mono text-[11px] font-semibold text-muted uppercase">
+                            <span>Vérifications &amp; Netlist</span>
+                            <span>{netlist.connections.length} liaison(s)</span>
                         </div>
                         {netlist.warnings.length > 0 && (
-                            <div className="mb-2 space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
+                            <div className="mb-2 space-y-1.5 rounded border border-warning/40 bg-warning-soft p-2.5 text-xs text-text">
                                 {netlist.warnings.map((w, i) => (
-                                    <div key={i} className="flex items-start gap-1">
-                                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                                        <span>{w.message}</span>
+                                    <div key={i} className="flex items-start gap-1.5">
+                                        <AlertTriangle
+                                            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                                                w.severity === 'error' ? 'text-danger' : 'text-warning'
+                                            }`}
+                                            aria-hidden="true"
+                                        />
+                                        <span>
+                                            <strong className="font-mono text-[11px]">[{w.code}]</strong> {w.message}
+                                        </span>
                                     </div>
                                 ))}
                             </div>
                         )}
-                        <div className="max-h-32 space-y-1 overflow-y-auto font-mono text-[10px] text-slate-600">
+                        <p className="mb-2 text-[11px] text-muted">
+                            Aide à la vérification uniquement : un schéma sans alerte ne vaut pas attestation de conformité normative.
+                        </p>
+                        <div className="max-h-32 space-y-1 overflow-y-auto font-mono text-[10px] text-muted">
                             {netlist.connections.map((c) => (
                                 <div key={c.wireId} className="truncate">
                                     {c.from} → {c.to} ({(c.lengthPx / ppm).toFixed(1)} m)
@@ -1513,14 +1668,14 @@ export default function ElectricalEditor({
                     {/* Live Calibrated Cable Totals */}
                     {netlist.cableTotals.length > 0 && (
                         <div className="p-3.5">
-                            <div className="mb-2 text-[10px] font-semibold text-slate-500 uppercase">
+                            <div className="mb-2 text-[10px] font-semibold text-muted uppercase">
                                 Métré câbles calibré (m)
                             </div>
                             <div className="space-y-1 text-[11px]">
                                 {netlist.cableTotals.map((ct) => (
                                     <div key={`${ct.domain}-${ct.cableSpec}`} className="flex items-center justify-between gap-2">
-                                        <span className="truncate font-mono text-[10px] text-slate-700">{ct.cableSpec}</span>
-                                        <span className="shrink-0 font-mono font-semibold text-sky-800">{ct.totalMeters} m</span>
+                                        <span className="truncate font-mono text-[10px] text-text">{ct.cableSpec}</span>
+                                        <span className="shrink-0 font-mono font-semibold text-primary tabular-nums">{ct.totalMeters} m</span>
                                     </div>
                                 ))}
                             </div>
@@ -1529,23 +1684,24 @@ export default function ElectricalEditor({
 
                     {/* Live BOM Extract */}
                     <div className="p-3.5">
-                        <div className="mb-2 text-[10px] font-semibold text-slate-500 uppercase">
+                        <div className="mb-2 text-[10px] font-semibold text-muted uppercase">
                             Nomenclature extraite ({bom.length})
                         </div>
                         <div className="space-y-1 text-[11px]">
                             {bom.length === 0 ? (
-                                <span className="text-slate-400">Aucun composant placé.</span>
+                                <span className="text-muted">Aucun composant placé.</span>
                             ) : (
                                 bom.map((row) => (
                                     <div key={row.symbolType} className="flex items-center justify-between">
-                                        <span className="truncate text-slate-700">{row.name}</span>
-                                        <span className="font-mono font-semibold text-slate-900">×{row.quantity}</span>
+                                        <span className="truncate text-text">{row.name}</span>
+                                        <span className="font-mono font-semibold text-text tabular-nums">×{row.quantity}</span>
                                     </div>
                                 ))
                             )}
                         </div>
                     </div>
                 </div>
+                )}
             </div>
         </div>
     );
