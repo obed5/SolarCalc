@@ -127,3 +127,38 @@
 .heliotech-top-bar {
     border-top: 3px solid var(--brand-accent);
 }
+
+/* Preloader Atelier Héliotechnique */
+@keyframes sc-orbit {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes sc-sweep {
+    0% {
+        transform: translateX(-100%);
+    }
+    100% {
+        transform: translateX(260%);
+    }
+}
+
+.sc-preloader-orbit {
+    animation: sc-orbit 1.4s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+    transform-origin: center;
+}
+
+.sc-preloader-sweep {
+    animation: sc-sweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sc-preloader-orbit,
+    .sc-preloader-sweep {
+        animation: none;
+    }
+}

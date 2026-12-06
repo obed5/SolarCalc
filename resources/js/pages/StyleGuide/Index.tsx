@@ -28,6 +28,7 @@ import {
     TextareaField,
 } from '@/components/ui/Primitives';
 import { IssuePanel } from '@/components/domain/IssuePanel';
+import { Preloader } from '@/components/ui/Preloader';
 import { formatDate, formatMoney, formatNumber } from '@/lib/format';
 
 const COLOR_TOKENS = [
@@ -368,6 +369,17 @@ export default function StyleGuideIndex() {
                             />
                         </div>
                     )}
+                </Card>
+
+                {/* Preloader */}
+                <Card className="p-5">
+                    <h2 className="font-heading text-base font-semibold text-text">Preloader « Atelier Héliotechnique »</h2>
+                    <p className="mt-1 text-xs text-muted">
+                        Affiché dès le chargement initial HTML (zéro flash blanc) et automatiquement lors des navigations Inertia &gt; 180 ms.
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center gap-4">
+                        <Preloader variant="inline" label="Chargement du moteur de calcul…" sublabel="SOLARCALC · PV & IEC" />
+                    </div>
                 </Card>
             </div>
 

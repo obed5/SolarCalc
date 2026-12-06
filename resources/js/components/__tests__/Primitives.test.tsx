@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { InputField, Modal } from '../ui/Primitives';
+import { Preloader } from '../ui/Preloader';
 import IssuePanel from '../domain/IssuePanel';
 import type { CalculationRun } from '@/types';
 
@@ -75,5 +76,14 @@ describe('Atelier Heliotechnique UI Primitives & IssuePanel', () => {
         fireEvent.click(toggleBtn);
         expect(screen.getByText(/Voc corrigée à froid/)).toBeTruthy();
         expect(screen.getByText(/Modèle linéaire IEC 62548/)).toBeTruthy();
+    });
+
+    it('renders accessible Preloader with status role and heliotechnical label', () => {
+        render(<Preloader variant="inline" label="Calcul horaire 8 760 h…" sublabel="MOTEUR PV & IEC" />);
+
+        const status = screen.getByRole('status');
+        expect(status).toBeTruthy();
+        expect(status.textContent).toContain('Calcul horaire 8 760 h…');
+        expect(status.textContent).toContain('MOTEUR PV & IEC');
     });
 });
