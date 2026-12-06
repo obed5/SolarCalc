@@ -11,12 +11,15 @@ use App\Domains\SolarSizing\Services\StudyRunnerService;
 use App\Engine\Compatibility\DTO\CompatibilityInput;
 use App\Engine\Compatibility\SystemCompatibilityEngine;
 use App\Engine\Solar\BatterySizingEngine;
+use App\Engine\Solar\ChargeControllerSizingEngine;
 use App\Engine\Solar\DTO\BatterySizingInput;
+use App\Engine\Solar\DTO\ChargeControllerInput;
 use App\Engine\Solar\DTO\PvSizingInput;
 use App\Engine\Solar\PvSizingEngine;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,6 +28,7 @@ class SolarStudyController extends Controller
     public function __construct(
         private readonly PvSizingEngine $pvEngine,
         private readonly BatterySizingEngine $batteryEngine,
+        private readonly ChargeControllerSizingEngine $chargeControllerEngine,
         private readonly SystemCompatibilityEngine $compatibilityEngine,
         private readonly StudyRunnerService $runner,
     ) {}
@@ -33,8 +37,9 @@ class SolarStudyController extends Controller
     {
         abort_unless($building->project_id === $project->id, 404);
         $this->authorize('view', $building);
+        abort_unless($request->user()->can('studies.view'), 403);
 
-        $orgId = $request->user()->organization_id;
+        $orgId = $project->organization_id;
         $catalog = EquipmentItem::visibleToOrganization($orgId)
             ->where('is_active', true)
             ->whereIn('category', ['pv_panel', 'battery', 'inverter', 'mppt_controller'])
@@ -45,12 +50,15 @@ class SolarStudyController extends Controller
         return Inertia::render('Solar/Show', [
             'project' => $project->load(['client:id,name', 'normProfile']),
             'building' => $building,
+            'initialTab' => $request->string('tab')->toString() ?: 'pv',
             'energyRun' => $this->runner->latestRun($building, 'energy_balance'),
             'pvRun' => $this->runner->latestRun($building, 'pv_sizing'),
             'batteryRun' => $this->runner->latestRun($building, 'battery_sizing'),
+            'chargeControllerRun' => $this->runner->latestRun($building, 'charge_controller'),
             'compatibilityRun' => $this->runner->latestRun($building, 'compatibility'),
             'panels' => $catalog->where('category', 'pv_panel')->values(),
             'batteries' => $catalog->where('category', 'battery')->values(),
+            'mpptControllers' => $catalog->where('category', 'mppt_controller')->values(),
             'inverters' => $catalog->where('category', 'inverter')->values(),
         ]);
     }
@@ -76,7 +84,7 @@ class SolarStudyController extends Controller
             'coverage_target_pct' => ['nullable', 'numeric', 'between:10,200'],
         ]);
 
-        $panel = EquipmentItem::visibleToOrganization($request->user()->organization_id)
+        $panel = EquipmentItem::visibleToOrganization($project->organization_id)
             ->where('category', 'pv_panel')
             ->findOrFail($data['panel_id']);
         $specs = $panel->specs_json ?? [];
@@ -141,7 +149,7 @@ class SolarStudyController extends Controller
         ]);
 
         $battery = ! empty($data['battery_id'])
-            ? EquipmentItem::visibleToOrganization($request->user()->organization_id)
+            ? EquipmentItem::visibleToOrganization($project->organization_id)
                 ->where('category', 'battery')
                 ->findOrFail($data['battery_id'])
             : null;
@@ -198,7 +206,7 @@ class SolarStudyController extends Controller
             'used_mppt_count' => ['required', 'integer', 'min:1', 'max:20'],
         ]);
 
-        $orgId = $request->user()->organization_id;
+        $orgId = $project->organization_id;
         $panel = EquipmentItem::visibleToOrganization($orgId)->where('category', 'pv_panel')->findOrFail($data['panel_id']);
         $inverter = EquipmentItem::visibleToOrganization($orgId)->where('category', 'inverter')->findOrFail($data['inverter_id']);
 
@@ -258,7 +266,73 @@ class SolarStudyController extends Controller
             ]
         );
 
-        return redirect()->route('projects.buildings.solar.show', [$project, $building])
+        return redirect()->route('projects.buildings.solar.show', [$project, $building, 'tab' => 'compatibility'])
             ->with('success', "Analyse de compatibilité v{$run->version_number} terminée ({$run->status}).");
+    }
+
+    public function runChargeController(Request $request, Project $project, Building $building): RedirectResponse
+    {
+        abort_unless($building->project_id === $project->id, 404);
+        $this->authorize('view', $building);
+        abort_unless($request->user()->can('studies.run'), 403);
+
+        $data = $request->validate([
+            'controller_type' => ['required', Rule::in(['MPPT', 'PWM'])],
+            'panel_id' => ['required', 'integer'],
+            'controller_id' => ['nullable', 'integer'],
+            'battery_bus_voltage_v' => ['required', 'numeric', 'in:12,24,48,96'],
+            'panels_per_string' => ['required', 'integer', 'min:1', 'max:30'],
+            'parallel_strings' => ['required', 'integer', 'min:1', 'max:30'],
+            'safety_factor' => ['nullable', 'numeric', 'between:1.0,1.5'],
+        ]);
+
+        $orgId = $project->organization_id;
+        $panel = EquipmentItem::visibleToOrganization($orgId)->where('category', 'pv_panel')->findOrFail($data['panel_id']);
+        $controller = ! empty($data['controller_id'])
+            ? EquipmentItem::visibleToOrganization($orgId)->where('category', 'mppt_controller')->findOrFail($data['controller_id'])
+            : null;
+
+        $pSpecs = $panel->specs_json ?? [];
+        $cSpecs = $controller?->specs_json ?? [];
+        $normData = $this->runner->resolveNormProfileData($building);
+
+        $result = $this->chargeControllerEngine->calculate(new ChargeControllerInput(
+            controllerType: $data['controller_type'],
+            batteryBusVoltageV: (float) $data['battery_bus_voltage_v'],
+            panelPowerWp: isset($pSpecs['power_wp']) ? (float) $pSpecs['power_wp'] : null,
+            panelVocV: isset($pSpecs['voc_v']) ? (float) $pSpecs['voc_v'] : null,
+            panelVmppV: isset($pSpecs['vmpp_v']) ? (float) $pSpecs['vmpp_v'] : null,
+            panelIscA: isset($pSpecs['isc_a']) ? (float) $pSpecs['isc_a'] : null,
+            panelImppA: isset($pSpecs['impp_a']) ? (float) $pSpecs['impp_a'] : null,
+            panelTempCoeffVocPctPerC: isset($pSpecs['temp_coeff_voc_pct']) ? (float) $pSpecs['temp_coeff_voc_pct'] : null,
+            panelTempCoeffVmppPctPerC: isset($pSpecs['temp_coeff_vmpp_pct']) ? (float) $pSpecs['temp_coeff_vmpp_pct'] : null,
+            panelNoctC: isset($pSpecs['noct_c']) ? (float) $pSpecs['noct_c'] : null,
+            panelsPerString: (int) $data['panels_per_string'],
+            parallelStrings: (int) $data['parallel_strings'],
+            siteTempMinC: $project->site_temp_min_c !== null ? (float) $project->site_temp_min_c : null,
+            siteTempMaxC: $project->site_temp_max_c !== null ? (float) $project->site_temp_max_c : null,
+            controllerMaxInputVoltageV: isset($cSpecs['max_dc_voltage_v']) ? (float) $cSpecs['max_dc_voltage_v'] : null,
+            controllerMpptMinV: isset($cSpecs['mppt_min_v']) ? (float) $cSpecs['mppt_min_v'] : null,
+            controllerMpptMaxV: isset($cSpecs['mppt_max_v']) ? (float) $cSpecs['mppt_max_v'] : null,
+            controllerMaxChargeCurrentA: isset($cSpecs['max_charge_current_a']) ? (float) $cSpecs['max_charge_current_a'] : null,
+            controllerMaxPvPowerW: isset($cSpecs['max_pv_power_w']) ? (float) $cSpecs['max_pv_power_w'] : null,
+            controllerBatteryVoltageV: isset($cSpecs['battery_voltage_v']) ? (float) $cSpecs['battery_voltage_v'] : null,
+            controllerEfficiencyPct: isset($cSpecs['efficiency_pct']) ? (float) $cSpecs['efficiency_pct'] : 98.0,
+            safetyFactor: (float) ($data['safety_factor'] ?? $normData->pvIscSafetyFactor),
+        ), $normData);
+
+        $run = $this->runner->persistRun(
+            $building,
+            $result,
+            $request->user(),
+            $normData,
+            [
+                'panel_equipment_id' => $panel->id,
+                'controller_equipment_id' => $controller?->id,
+            ]
+        );
+
+        return redirect()->route('projects.buildings.solar.show', [$project, $building, 'tab' => 'controller'])
+            ->with('success', "Dimensionnement régulateur {$data['controller_type']} v{$run->version_number} enregistré ({$run->status}).");
     }
 }

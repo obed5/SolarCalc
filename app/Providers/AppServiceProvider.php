@@ -16,7 +16,10 @@ use App\Domains\Projects\Policies\ClientPolicy;
 use App\Domains\Projects\Policies\ProjectPolicy;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Policies\QuotationPolicy;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -34,5 +37,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(EquipmentItem::class, EquipmentPolicy::class);
         Gate::policy(Diagram::class, DiagramPolicy::class);
         Gate::policy(Quotation::class, QuotationPolicy::class);
+
+        RateLimiter::for('heavy-compute', fn (Request $request) => Limit::perMinute(30)->by((string) ($request->user()?->id ?: $request->ip())));
+        RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(20)->by((string) ($request->user()?->id ?: $request->ip())));
+        RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(15)->by((string) ($request->user()?->id ?: $request->ip())));
+        RateLimiter::for('backups', fn (Request $request) => Limit::perMinute(5)->by((string) ($request->user()?->id ?: $request->ip())));
     }
 }

@@ -28,7 +28,7 @@ class EquipmentRequest extends FormRequest
             'sku' => ['nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:2000'],
             'datasheet_reference' => ['required', 'string', 'max:255'],
-            'datasheet_url' => ['nullable', 'url', 'max:500'],
+            'datasheet_url' => ['nullable', 'url:http,https', 'max:500'],
             'datasheet_file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
             'source_name' => ['required', 'string', 'max:255'],
             'is_active' => ['boolean'],
@@ -78,6 +78,14 @@ class EquipmentRequest extends FormRequest
                 'specs_json.max_charge_current_a' => ['nullable', 'numeric', 'gt:0'],
                 'specs_json.max_discharge_current_a' => ['nullable', 'numeric', 'gt:0'],
                 'specs_json.efficiency_pct' => ['nullable', 'numeric', 'between:70,99.5'],
+            ],
+            'mppt_controller' => [
+                'specs_json.controller_type' => ['nullable', Rule::in(['MPPT', 'PWM'])],
+                'specs_json.max_dc_voltage_v' => ['required', 'numeric', 'gt:0'],
+                'specs_json.max_charge_current_a' => ['required', 'numeric', 'gt:0'],
+                'specs_json.max_pv_power_w' => ['nullable', 'numeric', 'gt:0'],
+                'specs_json.battery_voltage_v' => ['nullable', 'numeric', 'gt:0'],
+                'specs_json.efficiency_pct' => ['nullable', 'numeric', 'between:60,99.5'],
             ],
             default => [],
         };

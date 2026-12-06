@@ -26,10 +26,11 @@ class EnergyStudyController extends Controller
         private readonly StudyRunnerService $runner,
     ) {}
 
-    public function show(Project $project, Building $building): Response
+    public function show(Request $request, Project $project, Building $building): Response
     {
         abort_unless($building->project_id === $project->id, 404);
         $this->authorize('view', $building);
+        abort_unless($request->user()->can('studies.view'), 403);
 
         $building->load(['appliances' => fn ($q) => $q->orderBy('id')]);
         $currentRun = $this->runner->latestRun($building, 'energy_balance');
@@ -58,10 +59,13 @@ class EnergyStudyController extends Controller
             'category' => ['required', Rule::in(['lighting', 'cooling', 'it_office', 'motor', 'hvac', 'medical', 'kitchen', 'process', 'other'])],
             'load_type' => ['required', Rule::in(['AC', 'DC'])],
             'rated_power_w' => ['required', 'numeric', 'gt:0', 'max:10000000'],
+            'voltage_v' => ['nullable', 'numeric', 'between:12,1500'],
+            'nominal_current_a' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'power_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
             'startup_factor' => ['required', 'numeric', 'gte:1', 'lte:12'],
             'quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'daily_hours' => ['required', 'numeric', 'gte:0', 'lte:24'],
+            'usage_days_per_week' => ['nullable', 'integer', 'between:1,7'],
             'utilization_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
             'simultaneity_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
             'priority' => ['required', Rule::in(['critical', 'normal', 'deferrable'])],
@@ -86,10 +90,13 @@ class EnergyStudyController extends Controller
             'category' => ['required', Rule::in(['lighting', 'cooling', 'it_office', 'motor', 'hvac', 'medical', 'kitchen', 'process', 'other'])],
             'load_type' => ['required', Rule::in(['AC', 'DC'])],
             'rated_power_w' => ['required', 'numeric', 'gt:0', 'max:10000000'],
+            'voltage_v' => ['nullable', 'numeric', 'between:12,1500'],
+            'nominal_current_a' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'power_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
             'startup_factor' => ['required', 'numeric', 'gte:1', 'lte:12'],
             'quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'daily_hours' => ['required', 'numeric', 'gte:0', 'lte:24'],
+            'usage_days_per_week' => ['nullable', 'integer', 'between:1,7'],
             'utilization_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
             'simultaneity_factor' => ['required', 'numeric', 'gt:0', 'lte:1'],
             'priority' => ['required', Rule::in(['critical', 'normal', 'deferrable'])],
@@ -139,6 +146,9 @@ class EnergyStudyController extends Controller
                 simultaneityFactor: (float) $a->simultaneity_factor,
                 priority: $a->priority,
                 hourlyProfile: $a->hourly_profile_json,
+                voltageV: $a->voltage_v !== null ? (float) $a->voltage_v : null,
+                nominalCurrentA: $a->nominal_current_a !== null ? (float) $a->nominal_current_a : null,
+                usageDaysPerWeek: (int) ($a->usage_days_per_week ?? 7),
             )
         )->all();
 

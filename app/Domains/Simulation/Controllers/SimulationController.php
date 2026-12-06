@@ -23,10 +23,11 @@ class SimulationController extends Controller
         private readonly StudyRunnerService $runner,
     ) {}
 
-    public function show(Project $project, Building $building): Response
+    public function show(Request $request, Project $project, Building $building): Response
     {
         abort_unless($building->project_id === $project->id, 404);
         $this->authorize('view', $building);
+        abort_unless($request->user()->can('studies.view'), 403);
 
         return Inertia::render('Simulation/Show', [
             'project' => $project->load(['client:id,name', 'normProfile']),

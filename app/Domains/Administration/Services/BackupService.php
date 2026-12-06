@@ -6,6 +6,7 @@ namespace App\Domains\Administration\Services;
 
 use App\Domains\Administration\Models\BackupRecord;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
 use ZipArchive;
@@ -31,6 +32,8 @@ class BackupService
             'created_at' => now(),
         ]);
 
+        $tmpSqlPath = null;
+
         try {
             Storage::disk('local')->makeDirectory('backups');
             $zipFullPath = Storage::disk('local')->path($relativeZip);
@@ -43,6 +46,7 @@ class BackupService
             $dbUser = (string) config('database.connections.mysql.username', 'root');
             $dbPass = (string) config('database.connections.mysql.password', '');
 
+            // Security P0 fix: pass DB password via MYSQL_PWD env (never in CLI args) and stream directly to --result-file
             $args = [
                 $mysqldump,
                 '--host='.$dbHost,
@@ -51,21 +55,22 @@ class BackupService
                 '--single-transaction',
                 '--routines',
                 '--triggers',
+                '--result-file='.$tmpSqlPath,
                 $dbName,
             ];
-            if ($dbPass !== '') {
-                $args[] = '--password='.$dbPass;
-            }
 
-            $process = new Process($args);
+            $env = $dbPass !== '' ? ['MYSQL_PWD' => $dbPass] : null;
+            $process = new Process($args, null, $env);
             $process->setTimeout(120);
             $process->run();
 
-            if (! $process->isSuccessful()) {
-                throw new \RuntimeException('mysqldump a échoué : '.$process->getErrorOutput());
+            if (! $process->isSuccessful() || ! is_file($tmpSqlPath)) {
+                Log::error('SolarCalc mysqldump failed', [
+                    'exit_code' => $process->getExitCode(),
+                    'stderr' => mb_substr($process->getErrorOutput(), 0, 500),
+                ]);
+                throw new \RuntimeException('L\'exécution de mysqldump a échoué. Consultez les journaux serveur.');
             }
-
-            file_put_contents($tmpSqlPath, $process->getOutput());
 
             $zip = new ZipArchive();
             if ($zip->open($zipFullPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
@@ -74,6 +79,7 @@ class BackupService
             $zip->addFile($tmpSqlPath, "solarcalc_{$timestamp}.sql");
             $zip->close();
             @unlink($tmpSqlPath);
+            $tmpSqlPath = null;
 
             $size = (int) filesize($zipFullPath);
             $sha256 = hash_file('sha256', $zipFullPath) ?: null;
@@ -92,9 +98,13 @@ class BackupService
                 actor: $actor,
             );
         } catch (\Throwable $e) {
+            if ($tmpSqlPath && is_file($tmpSqlPath)) {
+                @unlink($tmpSqlPath);
+            }
+            Log::error('SolarCalc backup failed', ['message' => $e->getMessage()]);
             $record->update([
                 'status' => 'failed',
-                'notes' => mb_substr($e->getMessage(), 0, 1000),
+                'notes' => 'Échec de la sauvegarde MySQL (détails dans les journaux serveur).',
                 'completed_at' => now(),
             ]);
         }

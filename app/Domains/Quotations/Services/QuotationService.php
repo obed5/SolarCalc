@@ -127,6 +127,28 @@ class QuotationService
         });
     }
 
+    /** @param array<string, mixed> $itemData */
+    public function updateItem(Quotation $quotation, QuotationItem $item, array $itemData): Quotation
+    {
+        return DB::transaction(function () use ($quotation, $item, $itemData): Quotation {
+            $qty = (float) $itemData['quantity'];
+            $unitPrice = (float) $itemData['unit_price_usd'];
+            $margin = isset($itemData['margin_pct']) && $itemData['margin_pct'] !== '' ? (float) $itemData['margin_pct'] : null;
+            $lineTotal = round($qty * $unitPrice * (1.0 + ($margin ?? 0.0) / 100.0), 2);
+
+            $item->update([
+                'description' => $itemData['description'] ?? $item->description,
+                'unit' => $itemData['unit'] ?? $item->unit,
+                'quantity' => $qty,
+                'unit_price_usd' => $unitPrice,
+                'margin_pct' => $margin,
+                'line_total_usd' => $lineTotal,
+            ]);
+
+            return $this->recalculateTotals($quotation);
+        });
+    }
+
     public function removeItem(Quotation $quotation, QuotationItem $item): Quotation
     {
         return DB::transaction(function () use ($quotation, $item): Quotation {

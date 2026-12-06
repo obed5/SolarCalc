@@ -13,8 +13,13 @@ class DatabaseSeeder extends Seeder
         $this->call([
             RolePermissionSeeder::class,
             NormProfileSeeder::class,
-            DemoOrganizationSeeder::class,
-            DemoCatalogSeeder::class,
         ]);
+
+        if (! app()->isProduction() && config('solarcalc.demo_mode')) {
+            $this->call([
+                DemoOrganizationSeeder::class,
+                DemoCatalogSeeder::class,
+            ]);
+        }
     }
 }

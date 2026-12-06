@@ -15,6 +15,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -64,6 +65,7 @@ class AdminController extends Controller
     {
         $user = $request->user();
         abort_unless($user->can('settings.manage') && $user->organization, 403);
+        $orgId = $user->organization_id;
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -71,7 +73,13 @@ class AdminController extends Controller
             'tax_id' => ['nullable', 'string', 'max:100'],
             'country_code' => ['required', 'string', 'size:2'],
             'default_currency' => ['required', Rule::in(['USD', 'CDF'])],
-            'default_norm_profile_id' => ['nullable', 'integer', 'exists:norm_profiles,id'],
+            'default_norm_profile_id' => [
+                'nullable',
+                'integer',
+                Rule::exists(NormProfile::class, 'id')->where(function ($query) use ($orgId): void {
+                    $query->whereNull('organization_id')->orWhere('organization_id', $orgId);
+                }),
+            ],
             'address' => ['nullable', 'string', 'max:1000'],
             'phone' => ['nullable', 'string', 'max:60'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -100,17 +108,21 @@ class AdminController extends Controller
             'password' => ['required', 'string', 'min:8'],
         ]);
 
-        $created = User::create([
-            'organization_id' => $actor->organization_id,
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'job_title' => $data['job_title'] ?? null,
-            'is_active' => true,
-            'password' => Hash::make($data['password']),
-        ]);
-        $created->syncRoles([$data['role']]);
+        $created = DB::transaction(function () use ($actor, $data): User {
+            $created = User::create([
+                'organization_id' => $actor->organization_id,
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'job_title' => $data['job_title'] ?? null,
+                'is_active' => true,
+                'password' => Hash::make($data['password']),
+            ]);
+            $created->syncRoles([$data['role']]);
 
-        $this->activityLogger->log('user.created', "Utilisateur créé : {$created->email} ({$data['role']})", $created, $actor);
+            $this->activityLogger->log('user.created', "Utilisateur créé : {$created->email} ({$data['role']})", $created, $actor);
+
+            return $created;
+        });
 
         return redirect()->route('admin.index')->with('success', "Utilisateur {$created->name} créé avec le rôle {$data['role']}.");
     }
@@ -121,7 +133,6 @@ class AdminController extends Controller
         abort_unless($actor->can('users.manage'), 403);
         abort_unless($actor->belongsToOrganization($user->organization_id), 403);
 
-        // Non-super-admins cannot modify a super_admin account
         if (! $actor->isSuperAdmin() && $user->isSuperAdmin()) {
             abort(403, 'Action réservée au Super Administrateur.');
         }
@@ -140,24 +151,39 @@ class AdminController extends Controller
             return redirect()->route('admin.index')->with('error', 'Vous ne pouvez pas désactiver votre propre compte.');
         }
 
-        if (isset($data['is_active'])) {
-            $user->is_active = (bool) $data['is_active'];
-        }
-        if (! empty($data['password'])) {
-            $user->password = Hash::make($data['password']);
-        }
-        $user->save();
-
-        if (! empty($data['role'])) {
-            $user->syncRoles([$data['role']]);
+        if (! empty($data['role']) && $user->id === $actor->id && ! in_array($data['role'], ['admin', 'super_admin'], true) && ! $actor->isSuperAdmin()) {
+            return redirect()->route('admin.index')->with('error', 'Vous ne pouvez pas rétrograder votre propre rôle administrateur.');
         }
 
-        $this->activityLogger->log(
-            'user.updated',
-            "Utilisateur {$user->email} mis à jour (actif=".($user->is_active ? 'oui' : 'non').(! empty($data['role']) ? ", rôle={$data['role']}" : '').')',
-            $user,
-            $actor
-        );
+        DB::transaction(function () use ($user, $data, $actor): void {
+            $shouldRevokeSessions = false;
+            if (isset($data['is_active'])) {
+                $user->is_active = (bool) $data['is_active'];
+                if (! $user->is_active) {
+                    $shouldRevokeSessions = true;
+                }
+            }
+            if (! empty($data['password'])) {
+                $user->password = Hash::make($data['password']);
+                $shouldRevokeSessions = true;
+            }
+            $user->save();
+
+            if (! empty($data['role'])) {
+                $user->syncRoles([$data['role']]);
+            }
+
+            if ($shouldRevokeSessions && $user->id !== $actor->id) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
+
+            $this->activityLogger->log(
+                'user.updated',
+                "Utilisateur {$user->email} mis à jour (actif=".($user->is_active ? 'oui' : 'non').(! empty($data['role']) ? ", rôle={$data['role']}" : '').')',
+                $user,
+                $actor
+            );
+        });
 
         return redirect()->route('admin.index')->with('success', "Compte de {$user->name} mis à jour.");
     }
@@ -194,10 +220,18 @@ class AdminController extends Controller
         abort_unless($actor->can('norms.manage'), 403);
 
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:60'],
+            'code' => [
+                'required',
+                'string',
+                'max:60',
+                Rule::unique('norm_profiles', 'code')->where('organization_id', $actor->organization_id),
+            ],
             'name' => ['required', 'string', 'max:255'],
             'country_code' => ['required', 'string', 'size:2'],
+            'edition_version' => ['nullable', 'string', 'max:40'],
             'standard_reference' => ['required', 'string', 'max:255'],
+            'applicability_scope' => ['nullable', 'string', 'max:1000'],
+            'limits_notes' => ['nullable', 'string', 'max:1000'],
             'nominal_voltage_mono_v' => ['required', 'numeric', 'between:100,260'],
             'nominal_voltage_tri_v' => ['required', 'numeric', 'between:190,480'],
             'frequency_hz' => ['required', Rule::in([50, 60])],
@@ -209,6 +243,7 @@ class AdminController extends Controller
 
         $profile = NormProfile::create([
             ...$data,
+            'edition_version' => ($data['edition_version'] ?? null) ?: '2024',
             'organization_id' => $actor->organization_id,
             'is_system' => false,
             'is_active' => true,
@@ -224,7 +259,11 @@ class AdminController extends Controller
         $actor = $request->user();
         abort_unless($actor->can('backups.manage'), 403);
 
-        $record = $this->backupService->createMysqlBackup($actor, $request->input('notes'));
+        $data = $request->validate([
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $record = $this->backupService->createMysqlBackup($actor, $data['notes'] ?? null);
 
         if ($record->status === 'completed') {
             return redirect()->route('admin.index')

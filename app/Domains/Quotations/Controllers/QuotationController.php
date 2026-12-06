@@ -9,9 +9,11 @@ use App\Domains\Projects\Models\Project;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Models\QuotationItem;
 use App\Domains\Quotations\Services\QuotationService;
+use App\Domains\Reports\Services\SpreadsheetExportService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,6 +22,7 @@ class QuotationController extends Controller
 {
     public function __construct(
         private readonly QuotationService $service,
+        private readonly SpreadsheetExportService $spreadsheetExport,
     ) {}
 
     public function index(Request $request): Response
@@ -76,7 +79,7 @@ class QuotationController extends Controller
         $this->authorize('view', $quotation);
         $quotation->load(['project.buildings', 'client', 'items.building:id,code,name']);
 
-        $catalog = EquipmentItem::visibleToOrganization($request->user()->organization_id)
+        $catalog = EquipmentItem::visibleToOrganization($quotation->organization_id)
             ->where('is_active', true)
             ->orderBy('category')
             ->orderBy('manufacturer')
@@ -115,9 +118,16 @@ class QuotationController extends Controller
     public function addItem(Request $request, Quotation $quotation): RedirectResponse
     {
         $this->authorize('update', $quotation);
+        $orgId = $quotation->organization_id;
 
         $data = $request->validate([
-            'equipment_item_id' => ['nullable', 'integer', 'exists:equipment_items,id'],
+            'equipment_item_id' => [
+                'nullable',
+                'integer',
+                Rule::exists(EquipmentItem::class, 'id')->where(function ($query) use ($orgId): void {
+                    $query->whereNull('organization_id')->orWhere('organization_id', $orgId);
+                }),
+            ],
             'category' => ['required', Rule::in(['equipment', 'labor', 'transport', 'civil', 'service', 'other'])],
             'description' => ['required', 'string', 'max:255'],
             'unit' => ['required', 'string', 'max:40'],
@@ -130,6 +140,40 @@ class QuotationController extends Controller
 
         return redirect()->route('quotations.show', $quotation)
             ->with('success', 'Ligne ajoutée au devis.');
+    }
+
+    public function updateItem(Request $request, Quotation $quotation, QuotationItem $item): RedirectResponse
+    {
+        abort_unless($item->quotation_id === $quotation->id, 404);
+        $this->authorize('update', $quotation);
+
+        $data = $request->validate([
+            'description' => ['required', 'string', 'max:255'],
+            'unit' => ['required', 'string', 'max:40'],
+            'quantity' => ['required', 'numeric', 'gt:0'],
+            'unit_price_usd' => ['required', 'numeric', 'min:0'],
+            'margin_pct' => ['nullable', 'numeric', 'between:0,100'],
+        ]);
+
+        $this->service->updateItem($quotation, $item, $data);
+
+        return redirect()->route('quotations.show', $quotation)
+            ->with('success', 'Ligne du devis mise à jour et totaux recalculés.');
+    }
+
+    public function exportExcel(Request $request, Quotation $quotation): HttpResponse
+    {
+        $this->authorize('view', $quotation);
+        abort_unless($request->user()->can('reports.export'), 403);
+
+        $xml = $this->spreadsheetExport->exportQuotationExcelXml($quotation);
+        $safeRef = preg_replace('/[^A-Za-z0-9_\-.]/', '_', $quotation->reference) ?: 'devis';
+
+        return response($xml, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="SolarCalc_'.$safeRef.'.xls"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function removeItem(Quotation $quotation, QuotationItem $item): RedirectResponse

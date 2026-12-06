@@ -48,6 +48,7 @@ class ProjectRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:3000'],
             'status' => ['required', Rule::in(['draft', 'in_study', 'quoted', 'approved', 'archived'])],
+            'visibility' => ['nullable', Rule::in(['organization', 'private', 'shared'])],
             'country' => ['required', 'string', 'max:120'],
             'city' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:1000'],

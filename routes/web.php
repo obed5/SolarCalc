@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domains\Administration\Controllers\AdminController;
 use App\Domains\Buildings\Controllers\BuildingController;
 use App\Domains\ElectricalCalculations\Controllers\ElectricalStudyController;
+use App\Domains\ElectricalCalculations\Controllers\StandaloneCalculatorController;
 use App\Domains\ElectricalDesign\Controllers\DiagramController;
 use App\Domains\EnergyConsumption\Controllers\EnergyStudyController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentController;
@@ -16,6 +17,7 @@ use App\Domains\Simulation\Controllers\SimulationController;
 use App\Domains\SolarSizing\Controllers\SolarStudyController;
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::get('/', function () {
     return auth()->check()
@@ -25,12 +27,27 @@ Route::get('/', function () {
 
 Route::middleware(['auth', 'org.context'])->group(function (): void {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('/style-guide', fn () => Inertia::render('StyleGuide/Index'))->name('style-guide');
+
+    // Independent Calculators (accessible without creating a project)
+    Route::get('/calculators', [StandaloneCalculatorController::class, 'index'])->name('calculators.index');
+    Route::post('/calculators/run', [StandaloneCalculatorController::class, 'run'])
+        ->middleware('throttle:heavy-compute')
+        ->name('calculators.run');
 
     Route::resource('clients', ClientController::class)
         ->only(['index', 'store', 'update', 'destroy']);
 
     Route::resource('projects', ProjectController::class)
         ->only(['index', 'store', 'show', 'update', 'destroy']);
+    Route::post('/projects/{project}/duplicate', [ProjectController::class, 'duplicate'])->name('projects.duplicate');
+    Route::post('/projects/{project}/archive', [ProjectController::class, 'archive'])->name('projects.archive');
+    Route::post('/projects/{project}/restore', [ProjectController::class, 'restore'])->name('projects.restore');
+    Route::post('/projects/{project}/variants', [ProjectController::class, 'storeVariant'])->name('projects.variants.store');
+    Route::delete('/projects/{project}/variants/{variant}', [ProjectController::class, 'destroyVariant'])->name('projects.variants.destroy');
+    Route::get('/projects/{project}/export/excel', [ProjectController::class, 'exportExcel'])
+        ->middleware('throttle:exports')
+        ->name('projects.export.excel');
 
     Route::resource('catalog', EquipmentController::class)
         ->parameters(['catalog' => 'equipment'])
@@ -51,10 +68,11 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         Route::delete('/{building}/energy/appliances/{appliance}', [EnergyStudyController::class, 'destroyAppliance'])->name('energy.appliances.destroy');
         Route::post('/{building}/energy/run', [EnergyStudyController::class, 'run'])->name('energy.run');
 
-        // Solar Sizing, Batteries & Compatibility
+        // Solar Sizing, Batteries, Charge Controllers (MPPT/PWM) & Compatibility
         Route::get('/{building}/solar', [SolarStudyController::class, 'show'])->name('solar.show');
         Route::post('/{building}/solar/pv', [SolarStudyController::class, 'runPv'])->name('solar.pv.run');
         Route::post('/{building}/solar/battery', [SolarStudyController::class, 'runBattery'])->name('solar.battery.run');
+        Route::post('/{building}/solar/charge-controller', [SolarStudyController::class, 'runChargeController'])->name('solar.charge-controller.run');
         Route::post('/{building}/solar/compatibility', [SolarStudyController::class, 'runCompatibility'])->name('solar.compatibility.run');
 
         // Electrical Calculations (IEC 60364 / 60909)
@@ -66,17 +84,24 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
 
         // Hourly Simulation (24h / 8760h)
         Route::get('/{building}/simulation', [SimulationController::class, 'show'])->name('simulation.show');
-        Route::post('/{building}/simulation/run', [SimulationController::class, 'run'])->name('simulation.run');
+        Route::post('/{building}/simulation/run', [SimulationController::class, 'run'])
+            ->middleware('throttle:heavy-compute')
+            ->name('simulation.run');
 
-        // Electrical Schematics & Architectural Floorplans (Module 10, 11, 12)
+        // Electrical Schematics & Architectural Floorplans (10 families + floorplan)
         Route::get('/{building}/diagrams', [DiagramController::class, 'index'])->name('diagrams.index');
         Route::post('/{building}/diagrams', [DiagramController::class, 'store'])->name('diagrams.store');
         Route::get('/{building}/diagrams/{diagram}', [DiagramController::class, 'show'])->name('diagrams.show');
         Route::post('/{building}/diagrams/{diagram}/versions', [DiagramController::class, 'saveVersion'])->name('diagrams.versions.store');
+        Route::post('/{building}/diagrams/{diagram}/duplicate', [DiagramController::class, 'duplicate'])->name('diagrams.duplicate');
         Route::post('/{building}/diagrams/{diagram}/auto-generate', [DiagramController::class, 'autoGenerate'])->name('diagrams.auto-generate');
-        Route::post('/{building}/diagrams/{diagram}/underlay', [DiagramController::class, 'uploadUnderlay'])->name('diagrams.underlay.store');
+        Route::post('/{building}/diagrams/{diagram}/underlay', [DiagramController::class, 'uploadUnderlay'])
+            ->middleware('throttle:uploads')
+            ->name('diagrams.underlay.store');
         Route::get('/{building}/diagrams/{diagram}/underlay', [DiagramController::class, 'showUnderlay'])->name('diagrams.underlay.show');
-        Route::get('/{building}/diagrams/{diagram}/export/pdf', [DiagramController::class, 'exportPdf'])->name('diagrams.export.pdf');
+        Route::get('/{building}/diagrams/{diagram}/export/pdf', [DiagramController::class, 'exportPdf'])
+            ->middleware('throttle:exports')
+            ->name('diagrams.export.pdf');
         Route::delete('/{building}/diagrams/{diagram}', [DiagramController::class, 'destroy'])->name('diagrams.destroy');
     });
 
@@ -86,13 +111,19 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
     Route::get('/quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
     Route::put('/quotations/{quotation}', [QuotationController::class, 'update'])->name('quotations.update');
     Route::post('/quotations/{quotation}/items', [QuotationController::class, 'addItem'])->name('quotations.items.store');
+    Route::put('/quotations/{quotation}/items/{item}', [QuotationController::class, 'updateItem'])->name('quotations.items.update');
     Route::post('/quotations/{quotation}/sync-diagram-bom', [QuotationController::class, 'syncDiagramBom'])->name('quotations.sync-diagram-bom');
+    Route::get('/quotations/{quotation}/export/excel', [QuotationController::class, 'exportExcel'])
+        ->middleware('throttle:exports')
+        ->name('quotations.export.excel');
     Route::delete('/quotations/{quotation}/items/{item}', [QuotationController::class, 'removeItem'])->name('quotations.items.destroy');
     Route::delete('/quotations/{quotation}', [QuotationController::class, 'destroy'])->name('quotations.destroy');
 
     // Reports PDF
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
-    Route::post('/reports/generate', [ReportController::class, 'generate'])->name('reports.generate');
+    Route::post('/reports/generate', [ReportController::class, 'generate'])
+        ->middleware('throttle:exports')
+        ->name('reports.generate');
     Route::get('/reports/{report}/download', [ReportController::class, 'download'])->name('reports.download');
 
     // Administration
@@ -103,7 +134,9 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         Route::patch('/users/{user}', [AdminController::class, 'updateUser'])->name('users.update');
         Route::post('/exchange-rates', [AdminController::class, 'storeExchangeRate'])->name('exchange-rates.store');
         Route::post('/norm-profiles', [AdminController::class, 'storeNormProfile'])->name('norm-profiles.store');
-        Route::post('/backups', [AdminController::class, 'createBackup'])->name('backups.store');
+        Route::post('/backups', [AdminController::class, 'createBackup'])
+            ->middleware('throttle:backups')
+            ->name('backups.store');
         Route::get('/backups/{backup}/download', [AdminController::class, 'downloadBackup'])->name('backups.download');
     });
 });

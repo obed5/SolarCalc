@@ -48,7 +48,7 @@ class ReportController extends Controller
 
     public function generate(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->can('reports.export'), 403);
+        abort_unless($request->user()->can('reports.export') && $request->user()->can('studies.run'), 403);
 
         $data = $request->validate([
             'project_id' => ['required', 'integer', 'exists:projects,id'],
@@ -92,7 +92,10 @@ class ReportController extends Controller
         return response()->download(
             Storage::disk('local')->path($report->file_path),
             basename($report->file_path),
-            ['Content-Type' => 'application/pdf']
+            [
+                'Content-Type' => 'application/pdf',
+                'X-Content-Type-Options' => 'nosniff',
+            ]
         );
     }
 }

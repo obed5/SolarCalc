@@ -156,7 +156,9 @@ class DiagramService
         $title = e($diagram->title);
         $ref = e((string) ($project?->reference ?? '—'));
         $bCode = e((string) ($building?->code ?? '—'));
-        $dateStr = $version->created_at?->format('Y-m-d H:i') ?? now()->format('Y-m-d H:i');
+        $diagType = e((string) $diagram->diagram_type);
+        $stdCode = e((string) $diagram->standard_code);
+        $dateStr = $version->created_at?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i');
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -165,19 +167,19 @@ class DiagramService
 <meta charset="utf-8">
 <style>
   @page { size: A4 landscape; margin: 12mm; }
-  body { font-family: DejaVu Sans, sans-serif; color: #0f172a; font-size: 10px; }
-  .header { border: 1px solid #cbd5e1; padding: 8px 12px; margin-bottom: 10px; background: #f8fafc; }
+  body { font-family: DejaVu Sans, sans-serif; color: #15222E; font-size: 10px; }
+  .header { border: 1px solid #D6D3C8; border-top: 3px solid #C4680E; padding: 8px 12px; margin-bottom: 10px; background: #F5F4EF; }
   .title { font-size: 14px; font-weight: bold; }
-  .meta { color: #475569; margin-top: 3px; }
-  .canvas-box { border: 1px solid #94a3b8; padding: 6px; text-align: center; height: 148mm; }
+  .meta { color: #52606D; margin-top: 3px; }
+  .canvas-box { border: 1px solid #B8B4A6; padding: 6px; text-align: center; height: 148mm; }
   .canvas-box img { max-width: 100%; max-height: 144mm; }
-  .footer { margin-top: 8px; font-size: 8px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 4px; }
+  .footer { margin-top: 8px; font-size: 8px; color: #52606D; border-top: 1px solid #D6D3C8; padding-top: 4px; }
 </style>
 </head>
 <body>
   <div class="header">
     <div class="title">SolarCalc — {$title} (v{$version->version_number})</div>
-    <div class="meta">Projet : {$ref} · Bâtiment : {$bCode} · Type : {$diagram->diagram_type} · Norme : {$diagram->standard_code} · Date : {$dateStr}</div>
+    <div class="meta">Projet : {$ref} · Bâtiment : {$bCode} · Type : {$diagType} · Norme : {$stdCode} · Date : {$dateStr}</div>
   </div>
   <div class="canvas-box">
     <img src="{$svgDataUri}" alt="Schéma électrique" />
@@ -195,6 +197,53 @@ HTML;
         $dompdf->render();
 
         return $dompdf->output();
+    }
+
+    public function duplicate(Diagram $source, User $actor): Diagram
+    {
+        return DB::transaction(function () use ($source, $actor): Diagram {
+            $latest = $source->versions()->first();
+
+            $copy = Diagram::create([
+                'organization_id' => $source->organization_id,
+                'project_id' => $source->project_id,
+                'building_id' => $source->building_id,
+                'title' => $source->title.' (Copie)',
+                'diagram_type' => $source->diagram_type,
+                'standard_code' => $source->standard_code,
+                'current_version_number' => 1,
+                'created_by' => $actor->id,
+            ]);
+
+            $doc = $latest?->document_json ?? $this->emptyDocument($copy->diagram_type, $copy->title, $copy->standard_code);
+            if (is_array($doc) && isset($doc['metadata']) && is_array($doc['metadata'])) {
+                $doc['metadata']['title'] = $copy->title;
+                $doc['metadata']['revision'] = 'v1';
+            }
+
+            DiagramVersion::create([
+                'diagram_id' => $copy->id,
+                'version_number' => 1,
+                'schema_version' => $latest?->schema_version ?? '1.0',
+                'document_json' => $doc,
+                'netlist_json' => $latest?->netlist_json,
+                'bom_extract_json' => $latest?->bom_extract_json,
+                'svg_snapshot' => $latest?->svg_snapshot,
+                'change_note' => "Dupliqué depuis « {$source->title} » (v{$source->current_version_number})",
+                'created_by' => $actor->id,
+                'created_at' => now(),
+            ]);
+
+            $this->activityLogger->log(
+                action: 'diagram.duplicated',
+                description: "Schéma dupliqué : {$copy->title}",
+                subject: $copy,
+                actor: $actor,
+                organizationId: $copy->organization_id,
+            );
+
+            return $copy;
+        });
     }
 
     /**

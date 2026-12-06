@@ -145,15 +145,17 @@ class ReportService
             <td>".($o['night_share_pct'] ?? '—')."%</td></tr></table>";
         }
 
-        if (in_array('solar', $sections, true) && ($runs->has('pv_sizing') || $runs->has('battery_sizing'))) {
+        if (in_array('solar', $sections, true) && ($runs->has('pv_sizing') || $runs->has('battery_sizing') || $runs->has('charge_controller'))) {
             $pv = $runs->get('pv_sizing')?->outputs_json ?? [];
             $bat = $runs->get('battery_sizing')?->outputs_json ?? [];
-            $html .= '<h3>Dimensionnement Photovoltaïque & Batteries</h3><table>
-                <tr><th>PV installé</th><th>Panneaux</th><th>PR</th><th>Prod. annuelle</th><th>Parc Batteries</th><th>Autonomie réelle</th></tr>
+            $ctrl = $runs->get('charge_controller')?->outputs_json ?? [];
+            $html .= '<h3>Dimensionnement Photovoltaïque, Batteries &amp; Régulateur</h3><table>
+                <tr><th>PV installé</th><th>Panneaux</th><th>PR</th><th>Prod. annuelle</th><th>Parc Batteries</th><th>Autonomie</th><th>Régulateur</th></tr>
                 <tr><td>'.($pv['installed_pv_kwp'] ?? '—').' kWc</td><td>'.($pv['panel_count'] ?? '—').'</td><td>'.($pv['performance_ratio'] ?? '—').'</td>
                 <td>'.($pv['estimated_annual_production_kwh'] ?? '—').' kWh/an</td>
                 <td>'.($bat['installed_energy_kwh'] ?? '—').' kWh ('.($bat['installed_capacity_ah'] ?? '—').' Ah)</td>
-                <td>'.($bat['actual_autonomy_days'] ?? '—').' j</td></tr></table>';
+                <td>'.($bat['actual_autonomy_days'] ?? '—').' j</td>
+                <td>'.e((string) ($ctrl['controller_type'] ?? '—')).' '.($ctrl['required_charge_current_a'] ?? '').($ctrl ? ' A' : '').'</td></tr></table>';
         }
 
         if (in_array('compatibility', $sections, true) && $runs->has('compatibility')) {
@@ -200,6 +202,20 @@ class ReportService
                 $dTitle = e($diagram->title);
                 $html .= "<h3>Schéma / Plan : {$dTitle} (v{$ver->version_number})</h3><div class='diagram-box'><img src='{$uri}' /></div>";
             }
+        }
+
+        $formulaRows = '';
+        foreach ($runs as $mod => $run) {
+            foreach (($run->formulas_json ?? []) as $f) {
+                $formulaRows .= '<tr><td><strong>'.e((string) ($f['name'] ?? $mod)).'</strong></td>'
+                    .'<td><code>'.e((string) ($f['expression'] ?? '')).'</code></td>'
+                    .'<td>'.e((string) ($f['standard_ref'] ?? '')).'</td>'
+                    .'<td>'.e((string) ($f['limits'] ?? '')).'</td></tr>';
+            }
+        }
+        if ($formulaRows !== '') {
+            $html .= "<h3>Formules utilisées &amp; Limites de validité</h3>
+            <table><tr><th>Grandeur / Modèle</th><th>Formule</th><th>Norme</th><th>Limites</th></tr>{$formulaRows}</table>";
         }
 
         return $html.'</div>';
@@ -256,7 +272,10 @@ class ReportService
         $orgName = e($project->organization?->name ?? 'SolarCalc');
         $projTitle = e("{$project->reference} — {$project->name}");
         $clientName = e($project->client?->name ?? '—');
-        $normRef = e($project->normProfile?->standard_reference ?? 'IEC 60364 / IEC 62548');
+        $siteLoc = e(trim(($project->city ? $project->city.', ' : '').$project->country));
+        $normRef = e(($project->normProfile?->standard_reference ?? 'IEC 60364 / IEC 62548').' (éd. '.($project->normProfile?->edition_version ?? '2024').')');
+        $normLimits = e((string) ($project->normProfile?->limits_notes ?? ''));
+        $safeReportType = e($reportType);
         $disclaimer = e((string) config('solarcalc.regulatory_disclaimer'));
         $dateStr = now()->format('d/m/Y H:i');
         $engineVer = EngineVersion::CURRENT;
@@ -268,29 +287,31 @@ class ReportService
 <meta charset="utf-8">
 <style>
   @page { size: A4 portrait; margin: 14mm; }
-  body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #0f172a; line-height: 1.4; }
-  .cover { border-bottom: 2px solid #d97706; padding-bottom: 10px; margin-bottom: 14px; }
-  .brand { font-size: 11px; color: #b45309; font-weight: bold; text-transform: uppercase; }
-  h1 { font-size: 16px; margin: 4px 0; }
-  h2 { font-size: 12.5px; color: #0f172a; border-left: 3px solid #f59e0b; padding-left: 6px; margin: 14px 0 6px; }
-  h3 { font-size: 10.5px; color: #334155; margin: 10px 0 4px; }
-  .muted { color: #64748b; font-size: 8.5px; margin: 2px 0 6px; }
-  .disclaimer { background: #fffbeb; border: 1px solid #fcd34d; padding: 7px 10px; font-size: 8.5px; color: #78350f; margin-bottom: 12px; }
+  body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #15222E; line-height: 1.4; }
+  .cover { border-top: 3px solid #C4680E; border-bottom: 1.5px solid #0D5C75; padding: 8px 0 10px; margin-bottom: 14px; }
+  .brand { font-size: 10.5px; color: #0D5C75; font-weight: bold; text-transform: uppercase; }
+  h1 { font-size: 16px; margin: 4px 0; color: #15222E; }
+  h2 { font-size: 12.5px; color: #15222E; border-left: 3px solid #C4680E; padding-left: 6px; margin: 14px 0 6px; }
+  h3 { font-size: 10px; color: #0D5C75; margin: 10px 0 4px; }
+  .muted { color: #52606D; font-size: 8.5px; margin: 2px 0 6px; }
+  .disclaimer { background: #FDF3E3; border: 1px solid #C4680E; padding: 7px 10px; font-size: 8.5px; color: #15222E; margin-bottom: 12px; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-  th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; font-size: 8.5px; }
-  th { background: #f1f5f9; font-weight: bold; }
-  .diagram-box { border: 1px solid #cbd5e1; padding: 6px; text-align: center; margin: 6px 0; }
+  th, td { border: 1px solid #D6D3C8; padding: 4px 6px; text-align: left; font-size: 8.3px; }
+  th { background: #ECEAE2; font-weight: bold; color: #15222E; }
+  code { font-family: DejaVu Sans Mono, monospace; font-size: 7.8px; }
+  .diagram-box { border: 1px solid #D6D3C8; padding: 6px; text-align: center; margin: 6px 0; }
   .diagram-box img { max-width: 100%; max-height: 95mm; }
   ul { margin: 4px 0 8px 16px; padding: 0; }
   li { margin-bottom: 2px; font-size: 8.5px; }
-  .footer { margin-top: 16px; border-top: 1px solid #e2e8f0; padding-top: 5px; font-size: 8px; color: #64748b; }
+  .footer { margin-top: 16px; border-top: 1px solid #D6D3C8; padding-top: 5px; font-size: 8px; color: #52606D; }
 </style>
 </head>
 <body>
   <div class="cover">
-    <div class="brand">{$orgName} · SolarCalc Rapport Technique ({$reportType})</div>
+    <div class="brand">{$orgName} · SolarCalc Rapport Technique ({$safeReportType})</div>
     <h1>{$projTitle}</h1>
-    <div class="muted">Client : {$clientName} · Site : {$project->city}, {$project->country} · Référentiel : {$normRef} · Date : {$dateStr} · Moteur v{$engineVer}</div>
+    <div class="muted">Client : {$clientName} · Site : {$siteLoc} · Référentiel : {$normRef} · Date : {$dateStr} · Moteur v{$engineVer}</div>
+    <div class="muted">{$normLimits}</div>
   </div>
   <div class="disclaimer"><strong>AVERTISSEMENT RÉGLEMENTAIRE :</strong> {$disclaimer}</div>
   {$buildingsHtml}
