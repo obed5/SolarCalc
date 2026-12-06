@@ -2,10 +2,10 @@ import React from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Lock, Mail, ShieldAlert, Sun, Zap } from 'lucide-react';
 import type { SharedPageProps } from '@/types';
-import { Button, InputField } from '@/components/ui/Primitives';
+import { AlertBanner, Button, CheckboxField, InputField } from '@/components/ui/Primitives';
 
-export default function Login() {
-    const { app } = usePage<SharedPageProps>().props;
+export default function Login({ status }: { status?: string }) {
+    const { app, flash } = usePage<SharedPageProps>().props;
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
@@ -24,73 +24,87 @@ export default function Login() {
     return (
         <>
             <Head title="Connexion" />
-            <div className="flex min-h-screen bg-slate-950">
-                {/* Left Engineering Hero */}
-                <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-12 text-white lg:flex">
-                    <div className="pointer-events-none absolute -top-24 -right-24 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
-                    <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-sky-500/10 blur-3xl" />
-
-                    <div className="relative flex items-center gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500 text-slate-950 shadow-lg">
-                            <Sun className="h-6 w-6" />
+            <div className="flex min-h-screen bg-bg text-text">
+                {/* Left Technical Cartouche Panel */}
+                <div className="bg-tech-grid-dark relative hidden w-1/2 flex-col justify-between border-r border-sidebar-border p-12 text-sidebar-text lg:flex">
+                    <div className="flex items-center gap-3">
+                        <div className="flex h-11 w-11 items-center justify-center rounded bg-accent text-white">
+                            <Sun className="h-6 w-6" aria-hidden="true" />
                         </div>
                         <div>
-                            <div className="text-xl font-bold tracking-tight">SolarCalc</div>
-                            <div className="font-mono text-xs text-slate-400">
-                                Ingénierie Photovoltaïque & Conception Électrique
+                            <div className="font-heading text-xl font-bold tracking-tight">SolarCalc</div>
+                            <div className="font-mono text-xs text-sidebar-muted">
+                                Ingénierie Photovoltaïque &amp; Conception Électrique
                             </div>
                         </div>
                     </div>
 
-                    <div className="relative max-w-lg space-y-6">
-                        <h2 className="text-3xl font-bold leading-tight tracking-tight">
+                    <div className="max-w-lg space-y-6">
+                        <div className="inline-flex items-center gap-2 rounded border border-sidebar-border bg-sidebar-surface px-3 py-1 font-mono text-xs text-accent">
+                            POSTE DE TRAVAIL TECHNIQUE · IEC 60364 / 62548
+                        </div>
+                        <h2 className="font-heading text-3xl leading-tight font-bold tracking-tight">
                             Dimensionnement solaire rigoureux, calculs IEC traçables et conception de schémas.
                         </h2>
-                        <p className="text-sm leading-relaxed text-slate-300">
-                            Plateforme modulaire conçue pour les bureaux d&apos;études : bilans énergétiques,
-                            compatibilité strings/onduleurs/BMS, calculs de câbles et protections, simulation horaire,
-                            schémas électriques et devis multi-devises USD/CDF.
+                        <p className="text-sm leading-relaxed text-sidebar-muted">
+                            Plateforme modulaire conçue pour l&apos;usage personnel et les bureaux d&apos;études :
+                            bilans énergétiques, champ PV, batteries, régulateurs MPPT/PWM, compatibilité onduleurs/BMS,
+                            calculs électriques autonomes, schémas vectoriels et devis USD/CDF.
                         </p>
-                        <div className="grid grid-cols-3 gap-4 pt-2">
-                            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-                                <Zap className="h-4 w-4 text-amber-400" />
-                                <div className="mt-2 text-xs font-semibold">Moteur pur</div>
-                                <div className="mt-0.5 text-[11px] text-slate-400">Versionné & auditable</div>
+                        <div className="grid grid-cols-3 gap-3 pt-2">
+                            <div className="rounded border border-sidebar-border border-t-2 border-t-accent bg-sidebar-surface p-3.5">
+                                <Zap className="h-4 w-4 text-accent" aria-hidden="true" />
+                                <div className="mt-2 text-xs font-semibold text-sidebar-text">Moteur pur</div>
+                                <div className="mt-0.5 text-xs text-sidebar-muted">Formules &amp; limites</div>
                             </div>
-                            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-                                <ShieldAlert className="h-4 w-4 text-emerald-400" />
-                                <div className="mt-2 text-xs font-semibold">Normes IEC</div>
-                                <div className="mt-0.5 text-[11px] text-slate-400">Profils par pays</div>
+                            <div className="rounded border border-sidebar-border border-t-2 border-t-primary bg-sidebar-surface p-3.5">
+                                <ShieldAlert className="h-4 w-4 text-sidebar-text" aria-hidden="true" />
+                                <div className="mt-2 text-xs font-semibold text-sidebar-text">Normes IEC</div>
+                                <div className="mt-0.5 text-xs text-sidebar-muted">Profils versionnés</div>
                             </div>
-                            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5">
-                                <Lock className="h-4 w-4 text-sky-400" />
-                                <div className="mt-2 text-xs font-semibold">Multi-tenant</div>
-                                <div className="mt-0.5 text-[11px] text-slate-400">5 rôles RBAC</div>
+                            <div className="rounded border border-sidebar-border border-t-2 border-t-accent bg-sidebar-surface p-3.5">
+                                <Lock className="h-4 w-4 text-accent" aria-hidden="true" />
+                                <div className="mt-2 text-xs font-semibold text-sidebar-text">Multi-tenant</div>
+                                <div className="mt-0.5 text-xs text-sidebar-muted">Isolation &amp; RBAC</div>
                             </div>
                         </div>
                     </div>
 
-                    <div className="relative text-xs text-slate-500">
+                    <div className="border-t border-sidebar-border pt-4 font-mono text-xs text-sidebar-muted">
                         Engine v{app.engine_version} · {app.disclaimer}
                     </div>
                 </div>
 
                 {/* Right Login Panel */}
-                <div className="flex flex-1 flex-col justify-center bg-slate-50 px-6 py-12 sm:px-12 lg:px-16">
-                    <div className="mx-auto w-full max-w-md">
-                        <div className="mb-8 flex items-center gap-3 lg:hidden">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-slate-950">
-                                <Sun className="h-5 w-5" />
+                <div className="heliotech-top-bar flex flex-1 flex-col justify-center bg-bg px-6 py-12 sm:px-12 lg:px-16">
+                    <div className="mx-auto w-full max-w-md rounded border border-border bg-surface p-7">
+                        <div className="mb-6 flex items-center gap-3 lg:hidden">
+                            <div className="flex h-10 w-10 items-center justify-center rounded bg-accent text-white">
+                                <Sun className="h-5 w-5" aria-hidden="true" />
                             </div>
-                            <span className="text-lg font-bold text-slate-900">SolarCalc</span>
+                            <div>
+                                <span className="font-heading text-lg font-bold text-text">SolarCalc</span>
+                                <span className="block font-mono text-[11px] text-muted">Engine v{app.engine_version}</span>
+                            </div>
                         </div>
 
-                        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Connexion</h1>
-                        <p className="mt-1.5 text-sm text-slate-600">
+                        <h1 className="font-heading text-2xl font-bold tracking-tight text-text">Connexion</h1>
+                        <p className="mt-1 text-sm text-muted">
                             Accédez à l&apos;espace d&apos;ingénierie de votre organisation.
                         </p>
 
-                        <form onSubmit={submit} className="mt-7 space-y-4">
+                        {(status || flash.success) && (
+                            <AlertBanner tone="success" className="mt-4">
+                                {status ?? flash.success}
+                            </AlertBanner>
+                        )}
+                        {flash.error && (
+                            <AlertBanner tone="danger" className="mt-4">
+                                {flash.error}
+                            </AlertBanner>
+                        )}
+
+                        <form onSubmit={submit} className="mt-6 space-y-4">
                             <InputField
                                 label="Adresse e-mail professionnelle"
                                 type="email"
@@ -114,41 +128,37 @@ export default function Login() {
                             />
 
                             <div className="flex items-center justify-between text-xs">
-                                <label className="flex items-center gap-2 text-slate-600">
-                                    <input
-                                        type="checkbox"
-                                        checked={data.remember}
-                                        onChange={(e) => setData('remember', e.target.checked)}
-                                        className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                                    />
-                                    Rester connecté
-                                </label>
-                                <Link href="/forgot-password" className="font-medium text-amber-700 hover:underline">
+                                <CheckboxField
+                                    label="Rester connecté"
+                                    checked={data.remember}
+                                    onChange={(e) => setData('remember', e.target.checked)}
+                                />
+                                <Link href="/forgot-password" className="font-medium text-primary hover:underline">
                                     Mot de passe oublié ?
                                 </Link>
                             </div>
 
-                            <Button type="submit" disabled={processing} size="lg" className="w-full">
-                                {processing ? 'Connexion...' : 'Se connecter'}
+                            <Button type="submit" loading={processing} size="lg" className="w-full">
+                                {processing ? 'Connexion…' : 'Se connecter'}
                             </Button>
                         </form>
 
-                        <p className="mt-6 text-center text-xs text-slate-600">
+                        <p className="mt-6 text-center text-xs text-muted">
                             Nouveau bureau d&apos;études ?{' '}
-                            <Link href="/register" className="font-semibold text-amber-700 hover:underline">
+                            <Link href="/register" className="font-semibold text-primary hover:underline">
                                 Créer une organisation
                             </Link>
                         </p>
 
                         {app.demo_mode && (
-                            <div className="mt-8 rounded-xl border border-amber-200 bg-amber-50/80 p-4">
-                                <div className="flex items-center gap-2 text-xs font-semibold text-amber-900">
-                                    <Mail className="h-3.5 w-3.5" />
+                            <div className="mt-6 rounded border border-accent/35 bg-accent-soft p-4">
+                                <div className="flex items-center gap-2 text-xs font-semibold text-text">
+                                    <Mail className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                                     Comptes de démonstration (environnement local)
                                 </div>
-                                <p className="mt-1 text-[11px] text-amber-800">
-                                    Cliquez sur un rôle pour pré-remplir les identifiants de test (mot de passe :{' '}
-                                    <code className="font-mono font-semibold">SolarCalc2026!</code>) :
+                                <p className="mt-1 text-xs text-muted">
+                                    Cliquez sur un rôle pour pré-remplir les identifiants (mot de passe :{' '}
+                                    <code className="font-mono font-semibold text-text">SolarCalc2026!</code>) :
                                 </p>
                                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                                     {[
@@ -162,7 +172,7 @@ export default function Login() {
                                             key={email}
                                             type="button"
                                             onClick={() => fillDemo(email)}
-                                            className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100"
+                                            className="cursor-pointer rounded border border-border-strong bg-surface px-2.5 py-1 text-xs font-medium text-text hover:bg-surface-raised"
                                         >
                                             {label}
                                         </button>

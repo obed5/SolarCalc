@@ -60,7 +60,10 @@ export interface NormProfile {
     code: string;
     name: string;
     country_code: string;
+    edition_version?: string;
     standard_reference: string;
+    applicability_scope?: string | null;
+    limits_notes?: string | null;
     nominal_voltage_mono_v?: number;
     nominal_voltage_tri_v?: number;
     frequency_hz?: number;
@@ -108,6 +111,21 @@ export interface Building {
     updated_at: string;
 }
 
+export interface ProjectVariant {
+    id: number;
+    uuid: string;
+    project_id: number;
+    building_id: number | null;
+    name: string;
+    code: string;
+    description: string | null;
+    is_baseline: boolean;
+    parameters_json: Record<string, unknown>;
+    snapshot_metrics_json: Record<string, unknown>;
+    source_run_ids_json: Record<string, number> | null;
+    created_at: string;
+}
+
 export interface Project {
     id: number;
     uuid: string;
@@ -117,6 +135,9 @@ export interface Project {
     name: string;
     description: string | null;
     status: 'draft' | 'in_study' | 'quoted' | 'approved' | 'archived';
+    visibility?: 'organization' | 'private' | 'shared';
+    archived_at?: string | null;
+    duplicated_from_project_id?: number | null;
     country: string;
     city: string | null;
     address: string | null;
@@ -132,6 +153,7 @@ export interface Project {
     norm_profile?: NormProfile | null;
     assigned_engineer?: { id: number; name: string; email: string } | null;
     buildings?: Building[];
+    variants?: ProjectVariant[];
     buildings_count?: number;
     created_at: string;
     updated_at: string;
@@ -152,16 +174,27 @@ export interface EngineIssue {
     context?: Record<string, unknown>;
 }
 
+export interface FormulaSpec {
+    code: string;
+    name: string;
+    expression: string;
+    variables?: string;
+    validity_conditions?: string;
+    limits?: string;
+    standard_ref?: string;
+}
+
 export interface CalculationRun {
     id: number;
-    uuid: string;
+    uuid?: string;
     module_type: string;
     version_number: number;
     is_current: boolean;
     engine_version: string;
-    status: 'valid' | 'valid_with_warnings' | 'invalid' | 'incomplete';
+    status: 'valid' | 'valid_with_warnings' | 'invalid' | 'incomplete' | 'incomplete_missing_data' | 'invalid_engineering_error';
     inputs_json: Record<string, unknown>;
     units_json: Record<string, string>;
+    formulas_json?: FormulaSpec[] | null;
     assumptions_json: EngineIssue[];
     missing_data_json: EngineIssue[];
     warnings_json: EngineIssue[];
@@ -198,10 +231,13 @@ export interface Appliance {
     category: string;
     load_type: 'AC' | 'DC';
     rated_power_w: number;
+    voltage_v?: number | null;
+    nominal_current_a?: number | null;
     power_factor: number;
     startup_factor: number;
     quantity: number;
     daily_hours: number;
+    usage_days_per_week?: number;
     utilization_factor: number;
     simultaneity_factor: number;
     priority: 'critical' | 'normal' | 'deferrable';

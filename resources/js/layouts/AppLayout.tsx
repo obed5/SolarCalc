@@ -3,6 +3,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Building2,
+    Calculator,
     CheckCircle2,
     Cpu,
     FileSpreadsheet,
@@ -12,6 +13,7 @@ import {
     LogOut,
     Menu,
     Package,
+    Palette,
     Settings,
     ShieldCheck,
     Sun,
@@ -19,15 +21,19 @@ import {
     X,
 } from 'lucide-react';
 import type { SharedPageProps } from '@/types';
-import { routeUrl } from '@/lib/ziggy';
-import { Badge, DemoBadge } from '@/components/ui/Primitives';
+import { hasPermission, routeUrl } from '@/lib/ziggy';
+import { DemoBadge } from '@/components/ui/Primitives';
 
 interface NavItem {
     label: string;
-    href?: string;
+    href: string;
     icon: React.ComponentType<{ className?: string }>;
-    activeMatch?: string;
-    soon?: string;
+    activeMatch: string;
+}
+
+interface NavGroup {
+    heading: string;
+    items: NavItem[];
 }
 
 export default function AppLayout({
@@ -41,18 +47,46 @@ export default function AppLayout({
     actions?: React.ReactNode;
     children: React.ReactNode;
 }) {
-    const { auth, flash, app } = usePage<SharedPageProps>().props;
+    const page = usePage<SharedPageProps>();
+    const { auth, flash, app } = page.props;
     const [mobileOpen, setMobileOpen] = useState(false);
-    const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
+    const currentPath = page.url.split('?')[0] ?? '';
 
-    const navItems: NavItem[] = [
-        { label: 'Tableau de bord', href: routeUrl('dashboard'), icon: LayoutDashboard, activeMatch: '/dashboard' },
-        { label: 'Clients', href: routeUrl('clients.index'), icon: Users, activeMatch: '/clients' },
-        { label: 'Projets & Bâtiments', href: routeUrl('projects.index'), icon: FolderKanban, activeMatch: '/projects' },
-        { label: 'Catalogue matériel', href: routeUrl('catalog.index'), icon: Package, activeMatch: '/catalog' },
-        { label: 'Devis USD / CDF', href: routeUrl('quotations.index'), icon: FileSpreadsheet, activeMatch: '/quotations' },
-        { label: 'Rapports PDF', href: routeUrl('reports.index'), icon: FileText, activeMatch: '/reports' },
-        { label: 'Administration', href: routeUrl('admin.index'), icon: Settings, activeMatch: '/admin' },
+    const perms = auth.user?.permissions;
+    const canAccessAdmin =
+        hasPermission(perms, 'users.manage') ||
+        hasPermission(perms, 'norms.manage') ||
+        hasPermission(perms, 'settings.manage') ||
+        hasPermission(perms, 'backups.manage') ||
+        hasPermission(perms, 'activity_logs.view');
+
+    const navGroups: NavGroup[] = [
+        {
+            heading: 'Études & Projets',
+            items: [
+                { label: 'Tableau de bord', href: routeUrl('dashboard'), icon: LayoutDashboard, activeMatch: '/dashboard' },
+                { label: 'Clients', href: routeUrl('clients.index'), icon: Users, activeMatch: '/clients' },
+                { label: 'Projets & Bâtiments', href: routeUrl('projects.index'), icon: FolderKanban, activeMatch: '/projects' },
+            ],
+        },
+        {
+            heading: 'Ingénierie & Outils',
+            items: [
+                { label: 'Calculateurs rapides', href: '/calculators', icon: Calculator, activeMatch: '/calculators' },
+                { label: 'Catalogue matériel', href: routeUrl('catalog.index'), icon: Package, activeMatch: '/catalog' },
+                { label: 'Devis USD / CDF', href: routeUrl('quotations.index'), icon: FileSpreadsheet, activeMatch: '/quotations' },
+                { label: 'Rapports & Exports', href: routeUrl('reports.index'), icon: FileText, activeMatch: '/reports' },
+            ],
+        },
+        {
+            heading: 'Système',
+            items: [
+                ...(canAccessAdmin
+                    ? [{ label: 'Administration', href: routeUrl('admin.index'), icon: Settings, activeMatch: '/admin' }]
+                    : []),
+                { label: 'Guide de style', href: '/style-guide', icon: Palette, activeMatch: '/style-guide' },
+            ],
+        },
     ];
 
     const roleLabelMap: Record<string, string> = {
@@ -70,138 +104,147 @@ export default function AppLayout({
     };
 
     const renderNav = () => (
-        <nav className="flex-1 space-y-1 px-3 py-4">
-            <div className="px-3 pb-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-                Ingénierie & Gestion
-            </div>
-            {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.activeMatch ? currentPath.startsWith(item.activeMatch) : false;
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Navigation principale">
+            {navGroups.map((group) => (
+                <div key={group.heading}>
+                    <div className="px-3 pb-1.5 font-mono text-[11px] font-medium tracking-wider text-sidebar-muted uppercase">
+                        {group.heading}
+                    </div>
+                    <div className="space-y-0.5">
+                        {group.items.map((item) => {
+                            const Icon = item.icon;
+                            const isActive = currentPath === item.activeMatch || currentPath.startsWith(`${item.activeMatch}/`);
 
-                if (!item.href) {
-                    return (
-                        <div
-                            key={item.label}
-                            className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2 text-sm text-slate-500"
-                            title="Module planifié dans la feuille de route"
-                        >
-                            <span className="flex items-center gap-3">
-                                <Icon className="h-4 w-4 text-slate-600" />
-                                <span>{item.label}</span>
-                            </span>
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
-                                {item.soon}
-                            </span>
-                        </div>
-                    );
-                }
-
-                return (
-                    <Link
-                        key={item.label}
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                            isActive
-                                ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                        }`}
-                    >
-                        <Icon className={`h-4 w-4 ${isActive ? 'text-amber-400' : 'text-slate-400'}`} />
-                        <span>{item.label}</span>
-                    </Link>
-                );
-            })}
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    onClick={() => setMobileOpen(false)}
+                                    aria-current={isActive ? 'page' : undefined}
+                                    className={`flex min-h-[38px] items-center gap-3 rounded px-3 py-2 text-sm font-medium transition ${
+                                        isActive
+                                            ? 'border-l-3 border-l-accent bg-sidebar-surface text-sidebar-text'
+                                            : 'text-sidebar-muted hover:bg-sidebar-surface/70 hover:text-sidebar-text'
+                                    }`}
+                                >
+                                    <Icon
+                                        className={`h-4 w-4 shrink-0 ${isActive ? 'text-accent' : 'text-sidebar-muted'}`}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="truncate">{item.label}</span>
+                                </Link>
+                            );
+                        })}
+                    </div>
+                </div>
+            ))}
         </nav>
     );
 
+    const renderSidebarFooter = () => (
+        <div className="border-t border-sidebar-border p-4">
+            <div className="rounded border border-sidebar-border bg-sidebar-surface p-3">
+                <div className="flex items-center gap-2 text-xs font-medium text-sidebar-text">
+                    <Building2 className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                    <span className="truncate">{auth.user?.organization?.name ?? 'Espace global'}</span>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-xs text-sidebar-muted">
+                    <span>{primaryRole}</span>
+                    <span className="font-mono text-sidebar-text">
+                        {auth.user?.organization?.default_currency ?? 'USD'}
+                    </span>
+                </div>
+            </div>
+            <button
+                type="button"
+                onClick={handleLogout}
+                className="mt-3 flex min-h-[38px] w-full cursor-pointer items-center justify-center gap-2 rounded border border-sidebar-border px-3 py-2 text-xs font-medium text-sidebar-text transition hover:bg-sidebar-surface"
+            >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                Déconnexion
+            </button>
+        </div>
+    );
+
     return (
-        <div className="flex min-h-screen bg-slate-50">
+        <div className="flex min-h-screen bg-bg text-text">
             {/* Desktop Sidebar */}
-            <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-950 text-white lg:flex">
-                <div className="flex h-16 items-center gap-3 border-b border-slate-800/80 px-5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500 text-slate-950 shadow-sm">
-                        <Sun className="h-5 w-5" />
+            <aside className="hidden w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-text lg:flex">
+                <div className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded bg-accent text-white">
+                        <Sun className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <div>
-                        <div className="text-sm font-bold tracking-tight text-white">SolarCalc</div>
-                        <div className="font-mono text-[10px] text-slate-400">
+                    <div className="min-w-0">
+                        <div className="font-heading text-base font-bold tracking-tight text-sidebar-text">SolarCalc</div>
+                        <div className="font-mono text-[11px] text-sidebar-muted">
                             Engine v{app.engine_version} · IEC
                         </div>
                     </div>
                 </div>
 
                 {renderNav()}
-
-                <div className="border-t border-slate-800 p-4">
-                    <div className="rounded-lg bg-slate-900/90 p-3 ring-1 ring-slate-800">
-                        <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
-                            <Building2 className="h-3.5 w-3.5 text-amber-400" />
-                            <span className="truncate">{auth.user?.organization?.name ?? 'Global'}</span>
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                            <span>{primaryRole}</span>
-                            <span className="font-mono">{auth.user?.organization?.default_currency ?? 'USD'}</span>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={handleLogout}
-                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-slate-900 hover:text-white"
-                    >
-                        <LogOut className="h-3.5 w-3.5" />
-                        Déconnexion
-                    </button>
-                </div>
+                {renderSidebarFooter()}
             </aside>
 
             {/* Mobile Drawer */}
             {mobileOpen && (
-                <div className="fixed inset-0 z-50 flex lg:hidden">
-                    <div className="fixed inset-0 bg-slate-950/70" onClick={() => setMobileOpen(false)} />
-                    <div className="relative flex w-64 flex-col bg-slate-950 text-white shadow-xl">
-                        <div className="flex h-16 items-center justify-between border-b border-slate-800 px-4">
-                            <span className="flex items-center gap-2 text-sm font-bold">
-                                <Sun className="h-5 w-5 text-amber-400" /> SolarCalc
+                <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Menu principal">
+                    <div className="fixed inset-0 bg-sidebar/75" onClick={() => setMobileOpen(false)} />
+                    <div className="relative flex w-72 max-w-[85vw] flex-col bg-sidebar text-sidebar-text shadow-overlay">
+                        <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
+                            <span className="flex items-center gap-2 font-heading text-sm font-bold">
+                                <Sun className="h-5 w-5 text-accent" aria-hidden="true" /> SolarCalc
                             </span>
-                            <button type="button" onClick={() => setMobileOpen(false)} className="text-slate-400">
-                                <X className="h-5 w-5" />
+                            <button
+                                type="button"
+                                onClick={() => setMobileOpen(false)}
+                                aria-label="Fermer le menu"
+                                className="rounded p-2 text-sidebar-muted hover:bg-sidebar-surface hover:text-sidebar-text"
+                            >
+                                <X className="h-5 w-5" aria-hidden="true" />
                             </button>
                         </div>
                         {renderNav()}
+                        {renderSidebarFooter()}
                     </div>
                 </div>
             )}
 
             {/* Main Content */}
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur-md">
-                    <div className="flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-                        <div className="flex items-center gap-3">
+                <header className="heliotech-top-bar sticky top-0 z-30 border-b border-border bg-surface">
+                    <div className="flex min-h-16 flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+                        <div className="flex min-w-0 items-center gap-3">
                             <button
                                 type="button"
                                 onClick={() => setMobileOpen(true)}
-                                className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+                                aria-label="Ouvrir le menu de navigation"
+                                className="rounded border border-border p-2 text-text hover:bg-surface-raised lg:hidden"
                             >
-                                <Menu className="h-5 w-5" />
+                                <Menu className="h-5 w-5" aria-hidden="true" />
                             </button>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h1 className="text-lg font-semibold tracking-tight text-slate-900">{title}</h1>
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h1 className="truncate font-heading text-lg font-bold tracking-tight text-text">
+                                        {title}
+                                    </h1>
                                     {auth.user?.organization?.is_demo && <DemoBadge />}
                                 </div>
-                                {subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}
+                                {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                             {actions}
-                            <div className="hidden items-center gap-2 border-l border-slate-200 pl-3 sm:flex">
+                            <div className="hidden items-center gap-2 border-l border-border pl-3 sm:flex">
                                 <div className="text-right">
-                                    <div className="text-xs font-semibold text-slate-800">{auth.user?.name}</div>
-                                    <div className="text-[11px] text-slate-500">{primaryRole}</div>
+                                    <div className="text-xs font-semibold text-text">{auth.user?.name}</div>
+                                    <div className="font-mono text-[11px] text-muted">{primaryRole}</div>
                                 </div>
-                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-amber-400">
+                                <div
+                                    aria-hidden="true"
+                                    className="flex h-8 w-8 items-center justify-center rounded bg-primary font-mono text-xs font-semibold text-primary-contrast"
+                                >
                                     {auth.user?.name?.slice(0, 2).toUpperCase()}
                                 </div>
                             </div>
@@ -209,23 +252,31 @@ export default function AppLayout({
                     </div>
                 </header>
 
-                <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-                    {/* Flash banners */}
+                <main className="flex-1 px-4 py-5 sm:px-6 lg:px-8">
                     {flash.success && (
-                        <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <div
+                            role="status"
+                            className="mb-4 flex items-center gap-2.5 rounded border border-success/30 border-l-3 border-l-success bg-success-soft px-4 py-3 text-sm text-text"
+                        >
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                             <span>{flash.success}</span>
                         </div>
                     )}
                     {flash.error && (
-                        <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-                            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                        <div
+                            role="alert"
+                            className="mb-4 flex items-center gap-2.5 rounded border border-danger/30 border-l-3 border-l-danger bg-danger-soft px-4 py-3 text-sm text-text"
+                        >
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
                             <span>{flash.error}</span>
                         </div>
                     )}
                     {flash.warning && (
-                        <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                        <div
+                            role="status"
+                            className="mb-4 flex items-center gap-2.5 rounded border border-warning/30 border-l-3 border-l-warning bg-warning-soft px-4 py-3 text-sm text-text"
+                        >
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
                             <span>{flash.warning}</span>
                         </div>
                     )}
@@ -233,14 +284,15 @@ export default function AppLayout({
                     {children}
                 </main>
 
-                <footer className="border-t border-slate-200 bg-white px-4 py-3 text-[11px] text-slate-500 sm:px-6 lg:px-8">
+                <footer className="border-t border-border bg-surface px-4 py-3 text-xs text-muted sm:px-6 lg:px-8">
                     <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
                         <span className="flex items-center gap-1.5">
-                            <ShieldCheck className="h-3.5 w-3.5 text-amber-600" />
-                            {app.disclaimer}
+                            <ShieldCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                            <span>{app.disclaimer}</span>
                         </span>
-                        <span className="flex shrink-0 items-center gap-1 font-mono text-slate-400">
-                            <Cpu className="h-3 w-3" /> SolarCalc Engine v{app.engine_version}
+                        <span className="flex shrink-0 items-center gap-1.5 rounded border border-border bg-bg px-2 py-0.5 font-mono text-[11px] text-text">
+                            <Cpu className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            SolarCalc Engine v{app.engine_version}
                         </span>
                     </div>
                 </footer>

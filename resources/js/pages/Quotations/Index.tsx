@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowRight, FileSpreadsheet, Plus } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowRight, Download, FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, InputField, Modal, SelectField } from '@/components/ui/Primitives';
+import {
+    Badge,
+    Button,
+    Card,
+    CheckboxField,
+    ConfirmDialog,
+    EmptyState,
+    InputField,
+    Modal,
+    Pagination,
+    SelectField,
+} from '@/components/ui/Primitives';
+import { QUOTATION_STATUS_META, formatMoney, formatNumber } from '@/lib/format';
 import type { Paginated, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 
@@ -31,7 +43,10 @@ export default function QuotationsIndex({
 }) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
+    const canManage = hasPermission(perms, 'quotations.manage');
+
     const [modalOpen, setModalOpen] = useState(false);
+    const [deleting, setDeleting] = useState<QuotationSummary | null>(null);
 
     const form = useForm({
         project_id: projects[0]?.id ? String(projects[0].id) : '',
@@ -53,12 +68,19 @@ export default function QuotationsIndex({
         });
     };
 
+    const confirmDelete = () => {
+        if (!deleting) return;
+        router.delete(routeUrl('quotations.destroy', deleting.id), {
+            onFinish: () => setDeleting(null),
+        });
+    };
+
     return (
         <AppLayout
             title="Devis USD / CDF"
             subtitle="Chiffrage commercial multi-devises alimenté par la nomenclature (BOM) des études"
             actions={
-                hasPermission(perms, 'quotations.manage') && (
+                canManage && (
                     <Button variant="accent" size="sm" onClick={() => setModalOpen(true)}>
                         <Plus className="h-4 w-4" />
                         Nouveau devis
@@ -68,61 +90,103 @@ export default function QuotationsIndex({
         >
             <Head title="Devis USD / CDF" />
 
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden" accentTop>
                 <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-200 text-sm">
-                        <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
-                            <tr>
-                                <th className="px-5 py-3">Référence</th>
-                                <th className="px-5 py-3">Projet & Client</th>
-                                <th className="px-5 py-3">Statut</th>
-                                <th className="px-5 py-3 text-right">Total TTC (USD)</th>
-                                <th className="px-5 py-3 text-right">Total TTC (CDF)</th>
-                                <th className="px-5 py-3 text-right"></th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
-                            {quotations.data.length === 0 ? (
+                    {quotations.data.length === 0 ? (
+                        <div className="p-6">
+                            <EmptyState
+                                icon={FileSpreadsheet}
+                                title="Aucun devis enregistré"
+                                description="Créez un devis multi-devises USD/CDF et pré-remplissez automatiquement la nomenclature depuis vos études solaires et schémas."
+                                action={
+                                    canManage && projects.length > 0 && (
+                                        <Button variant="accent" size="sm" onClick={() => setModalOpen(true)}>
+                                            <Plus className="h-4 w-4" />
+                                            Créer un devis
+                                        </Button>
+                                    )
+                                }
+                            />
+                        </div>
+                    ) : (
+                        <table className="min-w-full divide-y divide-border text-sm">
+                            <thead className="bg-surface-raised text-left text-xs font-semibold text-muted uppercase">
                                 <tr>
-                                    <td colSpan={6} className="px-5 py-12 text-center text-slate-500">
-                                        <FileSpreadsheet className="mx-auto mb-2 h-8 w-8 text-slate-300" />
-                                        Aucun devis enregistré.
-                                    </td>
+                                    <th className="px-5 py-3">Référence</th>
+                                    <th className="px-5 py-3">Projet & Client</th>
+                                    <th className="px-5 py-3">Statut</th>
+                                    <th className="px-5 py-3 text-right">Total TTC (USD)</th>
+                                    <th className="px-5 py-3 text-right">Total TTC (CDF)</th>
+                                    <th className="px-5 py-3 text-right">Actions</th>
                                 </tr>
-                            ) : (
-                                quotations.data.map((q) => (
-                                    <tr key={q.id} className="hover:bg-slate-50">
-                                        <td className="px-5 py-3.5">
-                                            <div className="font-mono text-xs font-semibold text-amber-700">{q.reference}</div>
-                                            <div className="font-medium text-slate-900">{q.title}</div>
-                                        </td>
-                                        <td className="px-5 py-3.5 text-xs text-slate-600">
-                                            <div className="font-medium text-slate-800">{q.project?.reference} — {q.project?.name}</div>
-                                            <div>{q.client?.name}</div>
-                                        </td>
-                                        <td className="px-5 py-3.5">
-                                            <Badge tone={q.status === 'approved' ? 'emerald' : 'blue'}>{q.status}</Badge>
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                                            ${q.total_ttc_usd.toLocaleString('fr-FR', { minimumFractionDigits: 2 })}
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right font-mono text-xs text-slate-700 tabular-nums">
-                                            {Math.round(q.total_ttc_cdf).toLocaleString('fr-FR')} CDF
-                                            <div className="text-[10px] text-slate-400">1 USD = {q.exchange_rate_usd_cdf}</div>
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right">
-                                            <Link href={routeUrl('quotations.show', q.id)}>
-                                                <Button variant="secondary" size="sm">
-                                                    Ouvrir <ArrowRight className="h-3.5 w-3.5" />
-                                                </Button>
-                                            </Link>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-border bg-surface">
+                                {quotations.data.map((q) => {
+                                    const st = QUOTATION_STATUS_META[q.status] ?? { label: q.status, tone: 'neutral' as const };
+                                    return (
+                                        <tr key={q.id} className="hover:bg-surface-raised/60">
+                                            <td className="px-5 py-3.5">
+                                                <div className="font-mono text-xs font-semibold text-primary">{q.reference}</div>
+                                                <div className="font-medium text-text">{q.title}</div>
+                                            </td>
+                                            <td className="px-5 py-3.5 text-xs text-muted">
+                                                <div className="font-medium text-text">
+                                                    {q.project?.reference} — {q.project?.name}
+                                                </div>
+                                                <div>{q.client?.name ?? '—'}</div>
+                                            </td>
+                                            <td className="px-5 py-3.5">
+                                                <Badge tone={st.tone}>{st.label}</Badge>
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right font-mono font-semibold text-text tabular-nums">
+                                                {formatMoney(q.total_ttc_usd, 'USD')}
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right font-mono text-xs text-text tabular-nums">
+                                                <div>{formatMoney(q.total_ttc_cdf, 'CDF')}</div>
+                                                <div className="text-[10px] text-muted">
+                                                    1 USD = {formatNumber(q.exchange_rate_usd_cdf, 0)} CDF
+                                                </div>
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right">
+                                                <div className="inline-flex items-center gap-1.5">
+                                                    <a href={routeUrl('quotations.export.excel', q.id)}>
+                                                        <Button variant="ghost" size="sm" title="Exporter en Excel (.xls)">
+                                                            <Download className="h-3.5 w-3.5" />
+                                                            XLS
+                                                        </Button>
+                                                    </a>
+                                                    <Link href={routeUrl('quotations.show', q.id)}>
+                                                        <Button variant="secondary" size="sm">
+                                                            Ouvrir <ArrowRight className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                    </Link>
+                                                    {canManage && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setDeleting(q)}
+                                                            aria-label={`Supprimer ${q.reference}`}
+                                                            title="Supprimer"
+                                                            className="text-danger hover:text-danger"
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    )}
                 </div>
+                {quotations.last_page > 1 && (
+                    <div className="px-5 pb-4">
+                        <Pagination paginated={quotations} />
+                    </div>
+                )}
             </Card>
 
             <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Créer un devis USD / CDF">
@@ -132,6 +196,7 @@ export default function QuotationsIndex({
                         required
                         value={form.data.project_id}
                         onChange={(e) => form.setData('project_id', e.target.value)}
+                        error={form.errors.project_id}
                     >
                         {projects.map((p) => (
                             <option key={p.id} value={p.id}>
@@ -144,6 +209,7 @@ export default function QuotationsIndex({
                         required
                         value={form.data.title}
                         onChange={(e) => form.setData('title', e.target.value)}
+                        error={form.errors.title}
                     />
                     <div className="grid gap-3 sm:grid-cols-2">
                         <SelectField
@@ -161,6 +227,7 @@ export default function QuotationsIndex({
                             required
                             value={form.data.exchange_rate_usd_cdf}
                             onChange={(e) => form.setData('exchange_rate_usd_cdf', e.target.value)}
+                            error={form.errors.exchange_rate_usd_cdf}
                         />
                         <InputField
                             label="Main-d'œuvre (USD)"
@@ -168,6 +235,7 @@ export default function QuotationsIndex({
                             step="10"
                             value={form.data.labor_cost_usd}
                             onChange={(e) => form.setData('labor_cost_usd', e.target.value)}
+                            error={form.errors.labor_cost_usd}
                         />
                         <InputField
                             label="Transport / Logistique (USD)"
@@ -175,6 +243,7 @@ export default function QuotationsIndex({
                             step="10"
                             value={form.data.transport_cost_usd}
                             onChange={(e) => form.setData('transport_cost_usd', e.target.value)}
+                            error={form.errors.transport_cost_usd}
                         />
                         <InputField
                             label="Marge (%)"
@@ -182,6 +251,15 @@ export default function QuotationsIndex({
                             step="0.5"
                             value={form.data.margin_pct}
                             onChange={(e) => form.setData('margin_pct', e.target.value)}
+                            error={form.errors.margin_pct}
+                        />
+                        <InputField
+                            label="Remise (%)"
+                            type="number"
+                            step="0.5"
+                            value={form.data.discount_pct}
+                            onChange={(e) => form.setData('discount_pct', e.target.value)}
+                            error={form.errors.discount_pct}
                         />
                         <InputField
                             label="TVA / Taxe (%)"
@@ -189,27 +267,35 @@ export default function QuotationsIndex({
                             step="0.5"
                             value={form.data.tax_pct}
                             onChange={(e) => form.setData('tax_pct', e.target.value)}
+                            error={form.errors.tax_pct}
                         />
                     </div>
-                    <label className="flex items-center gap-2 text-xs text-slate-700">
-                        <input
-                            type="checkbox"
-                            checked={form.data.auto_populate_bom}
-                            onChange={(e) => form.setData('auto_populate_bom', e.target.checked)}
-                            className="rounded border-slate-300 text-amber-600"
-                        />
-                        Pré-remplir automatiquement la nomenclature depuis les calculs PV / Batteries / Onduleurs du projet
-                    </label>
-                    <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                    <CheckboxField
+                        label="Pré-remplir la nomenclature (BOM)"
+                        hint="Importe automatiquement les quantités issues des calculs PV / Batteries / Onduleurs du projet."
+                        checked={form.data.auto_populate_bom}
+                        onChange={(e) => form.setData('auto_populate_bom', e.target.checked)}
+                    />
+                    <div className="flex justify-end gap-2 border-t border-border pt-4">
                         <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
                             Annuler
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
+                        <Button type="submit" loading={form.processing}>
                             Générer le devis
                         </Button>
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(deleting)}
+                onClose={() => setDeleting(null)}
+                onConfirm={confirmDelete}
+                title="Supprimer ce devis ?"
+                message={deleting ? `Le devis ${deleting.reference} (${deleting.title}) sera archivé / supprimé.` : ''}
+                confirmLabel="Supprimer"
+                tone="danger"
+            />
         </AppLayout>
     );
 }

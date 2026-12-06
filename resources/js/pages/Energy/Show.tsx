@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
+    Activity,
     ArrowLeft,
     Calculator,
     Clock,
+    Layers,
     Pencil,
     Plus,
     Trash2,
@@ -20,7 +22,25 @@ import {
 } from 'recharts';
 import AppLayout from '@/layouts/AppLayout';
 import IssuePanel from '@/components/domain/IssuePanel';
-import { Badge, Button, Card, InputField, Modal, SelectField } from '@/components/ui/Primitives';
+import { ProjectContextBar } from '@/components/domain/ProjectContextBar';
+import {
+    Badge,
+    Button,
+    Card,
+    ConfirmDialog,
+    EmptyState,
+    InputField,
+    KpiCard,
+    Modal,
+    SelectField,
+} from '@/components/ui/Primitives';
+import {
+    APPLIANCE_CATEGORY_LABELS,
+    PRIORITY_META,
+    RUN_STATUS_META,
+    formatNumber,
+    formatUnit,
+} from '@/lib/format';
 import type { Appliance, Building, CalculationRun, Project, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 
@@ -40,17 +60,22 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
 
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<Appliance | null>(null);
+    const [deleting, setDeleting] = useState<Appliance | null>(null);
     const [running, setRunning] = useState(false);
+    const [globalSimultaneity, setGlobalSimultaneity] = useState('1.0');
 
     const form = useForm<{
         name: string;
         category: string;
         load_type: 'AC' | 'DC';
         rated_power_w: string;
+        voltage_v: string;
+        nominal_current_a: string;
         power_factor: string;
         startup_factor: string;
         quantity: string;
         daily_hours: string;
+        usage_days_per_week: string;
         utilization_factor: string;
         simultaneity_factor: string;
         priority: Appliance['priority'];
@@ -60,10 +85,13 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
         category: 'lighting',
         load_type: 'AC',
         rated_power_w: '100',
+        voltage_v: String(building.nominal_voltage_v ?? 230),
+        nominal_current_a: '',
         power_factor: '0.90',
         startup_factor: '1.0',
         quantity: '1',
         daily_hours: '6',
+        usage_days_per_week: '7',
         utilization_factor: '1.0',
         simultaneity_factor: '1.0',
         priority: 'normal',
@@ -73,6 +101,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
     const openCreate = () => {
         setEditing(null);
         form.reset();
+        form.setData('voltage_v', String(building.nominal_voltage_v ?? 230));
         form.clearErrors();
         setModalOpen(true);
     };
@@ -84,10 +113,13 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
             category: a.category,
             load_type: a.load_type,
             rated_power_w: String(a.rated_power_w),
+            voltage_v: a.voltage_v != null ? String(a.voltage_v) : '',
+            nominal_current_a: a.nominal_current_a != null ? String(a.nominal_current_a) : '',
             power_factor: String(a.power_factor),
             startup_factor: String(a.startup_factor),
             quantity: String(a.quantity),
             daily_hours: String(a.daily_hours),
+            usage_days_per_week: String(a.usage_days_per_week ?? 7),
             utilization_factor: String(a.utilization_factor),
             simultaneity_factor: String(a.simultaneity_factor),
             priority: a.priority,
@@ -149,15 +181,19 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
 
     const runCalculation = () => {
         setRunning(true);
+        const ks = Math.min(1, Math.max(0.1, Number(globalSimultaneity) || 1.0));
         router.post(
             routeUrl('projects.buildings.energy.run', [project.id, building.id]),
-            { global_simultaneity_factor: 1.0 },
+            { global_simultaneity_factor: ks },
             { onFinish: () => setRunning(false) }
         );
     };
 
-    const removeAppliance = (id: number) => {
-        router.delete(routeUrl('projects.buildings.energy.appliances.destroy', [project.id, building.id, id]));
+    const confirmDeleteAppliance = () => {
+        if (!deleting) return;
+        router.delete(routeUrl('projects.buildings.energy.appliances.destroy', [project.id, building.id, deleting.id]), {
+            onFinish: () => setDeleting(null),
+        });
     };
 
     const out = (currentRun?.outputs_json ?? {}) as Record<string, unknown>;
@@ -167,6 +203,9 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
               powerW: w,
           }))
         : [];
+    const categoryBreakdown = (out.category_breakdown && typeof out.category_breakdown === 'object'
+        ? Object.entries(out.category_breakdown as Record<string, { daily_wh: number; share_pct: number; installed_power_w?: number }>)
+        : []);
 
     const activeProfile = form.data.hourly_profile_json ?? empty24h();
 
@@ -175,7 +214,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
             title={`Bilan énergétique — ${building.code}`}
             subtitle={`${building.name} · Projet ${project.reference}`}
             actions={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Link href={routeUrl('projects.buildings.show', [project.id, building.id])}>
                         <Button variant="secondary" size="sm">
                             <ArrowLeft className="h-3.5 w-3.5" />
@@ -189,163 +228,229 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                         </Button>
                     )}
                     {hasPermission(perms, 'studies.run') && (
-                        <Button variant="accent" size="sm" disabled={running} onClick={runCalculation}>
-                            <Calculator className="h-4 w-4" />
-                            {running ? 'Calcul...' : 'Exécuter le bilan'}
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                            <label className="sr-only" htmlFor="ks-global">
+                                Facteur de simultanéité global
+                            </label>
+                            <input
+                                id="ks-global"
+                                type="number"
+                                step="0.05"
+                                min="0.1"
+                                max="1"
+                                value={globalSimultaneity}
+                                onChange={(e) => setGlobalSimultaneity(e.target.value)}
+                                title="Facteur de simultanéité global (ks)"
+                                className="h-[34px] w-16 rounded border border-border-strong bg-surface px-2 font-mono text-xs text-text tabular-nums"
+                            />
+                            <Button variant="accent" size="sm" loading={running} onClick={runCalculation}>
+                                <Calculator className="h-4 w-4" />
+                                Exécuter le bilan
+                            </Button>
+                        </div>
                     )}
                 </div>
             }
         >
             <Head title={`Bilan énergétique — ${building.code}`} />
 
+            <ProjectContextBar project={project} building={building} activeStep="energy" />
+
             {currentRun && Object.keys(out).length > 0 && (
                 <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-                    <Card className="p-4">
-                        <div className="text-xs text-slate-500">Conso. quotidienne</div>
-                        <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
-                            {String(out.daily_energy_kwh ?? 0)} kWh/j
-                        </div>
-                        <div className="text-[11px] text-slate-400 tabular-nums">
-                            {String(out.daily_energy_wh ?? 0)} Wh/j
-                        </div>
-                    </Card>
-                    <Card className="p-4">
-                        <div className="text-xs text-slate-500">Conso. mensuelle / annuelle</div>
-                        <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
-                            {String(out.monthly_energy_kwh ?? 0)} kWh/m
-                        </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
-                            {String(out.annual_energy_kwh ?? 0)} kWh/an
-                        </div>
-                    </Card>
-                    <Card className="p-4">
-                        <div className="text-xs text-slate-500">Puissance appelée</div>
-                        <div className="mt-1 text-xl font-bold text-amber-700 tabular-nums">
-                            {String(out.active_demand_power_w ?? 0)} W
-                        </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
-                            {String(out.apparent_demand_power_va ?? 0)} VA (cos φ {String(out.weighted_power_factor ?? 1)})
-                        </div>
-                    </Card>
-                    <Card className="p-4">
-                        <div className="text-xs text-slate-500">Pointe démarrage</div>
-                        <div className="mt-1 text-xl font-bold text-rose-700 tabular-nums">
-                            {String(out.peak_startup_power_w ?? 0)} W
-                        </div>
-                        <div className="text-[11px] text-slate-400">Installée : {String(out.installed_power_w ?? 0)} W</div>
-                    </Card>
-                    <Card className="p-4">
-                        <div className="text-xs text-slate-500">Part nocturne (18h–7h)</div>
-                        <div className="mt-1 text-xl font-bold text-sky-700 tabular-nums">
-                            {String(out.night_share_pct ?? 0)} %
-                        </div>
-                        <div className="text-[11px] text-slate-400 tabular-nums">
-                            Nuit : {String(out.night_energy_wh ?? 0)} Wh
-                        </div>
-                    </Card>
+                    <KpiCard
+                        label="Conso. quotidienne"
+                        value={formatNumber(out.daily_energy_kwh as number, 2)}
+                        unit="kWh/j"
+                        sublabel={formatUnit(out.daily_energy_wh as number, 'Wh/j', 0)}
+                        tone="primary"
+                        icon={Zap}
+                    />
+                    <KpiCard
+                        label="Mensuelle / Annuelle"
+                        value={formatNumber(out.monthly_energy_kwh as number, 1)}
+                        unit="kWh/m"
+                        sublabel={formatUnit(out.annual_energy_kwh as number, 'kWh/an', 0)}
+                        tone="neutral"
+                    />
+                    <KpiCard
+                        label="Puissance appelée"
+                        value={formatNumber(out.active_demand_power_w as number, 0)}
+                        unit="W"
+                        sublabel={`${formatUnit(out.apparent_demand_power_va as number, 'VA', 0)} · cos φ ${formatNumber(out.weighted_power_factor as number, 2)}`}
+                        tone="accent"
+                    />
+                    <KpiCard
+                        label="Pointe démarrage"
+                        value={formatNumber(out.peak_startup_power_w as number, 0)}
+                        unit="W"
+                        sublabel={`Installée : ${formatUnit(out.installed_power_w as number, 'W', 0)}`}
+                        tone="danger"
+                    />
+                    <KpiCard
+                        label="Part nocturne (18h–7h)"
+                        value={formatNumber(out.night_share_pct as number, 1)}
+                        unit="%"
+                        sublabel={`Nuit : ${formatUnit(out.night_energy_wh as number, 'Wh', 0)}`}
+                        tone="info"
+                        icon={Activity}
+                    />
                 </div>
             )}
 
             <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="overflow-hidden lg:col-span-2">
-                    <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-                        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                            <Zap className="h-4 w-4 text-amber-500" />
+                <Card className="overflow-hidden lg:col-span-2" accentTop>
+                    <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+                        <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-text">
+                            <Zap className="h-4 w-4 text-accent" aria-hidden="true" />
                             Inventaire des récepteurs ({appliances.length})
                         </h2>
+                        <span className="font-mono text-xs text-muted">ks global : {globalSimultaneity}</span>
                     </div>
                     <div className="overflow-x-auto">
-                        <table className="min-w-full divide-y divide-slate-200 text-xs">
-                            <thead className="bg-slate-50 text-left font-semibold text-slate-600 uppercase">
-                                <tr>
-                                    <th className="px-4 py-2.5">Appareil</th>
-                                    <th className="px-4 py-2.5">Profil</th>
-                                    <th className="px-4 py-2.5 text-right">P (W)</th>
-                                    <th className="px-4 py-2.5 text-right">Qté</th>
-                                    <th className="px-4 py-2.5 text-right">h/j</th>
-                                    <th className="px-4 py-2.5 text-right">Wh/j</th>
-                                    <th className="px-4 py-2.5 text-right"></th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 bg-white">
-                                {appliances.length === 0 ? (
+                        {appliances.length === 0 ? (
+                            <div className="p-6">
+                                <EmptyState
+                                    icon={Zap}
+                                    title="Aucun récepteur recensé"
+                                    description="Ajoutez les appareils électriques du bâtiment (puissance, durée, jours/semaine, facteur de démarrage) puis exécutez le bilan."
+                                    action={
+                                        hasPermission(perms, 'buildings.update') && (
+                                            <Button variant="primary" size="sm" onClick={openCreate}>
+                                                <Plus className="h-4 w-4" />
+                                                Ajouter un appareil
+                                            </Button>
+                                        )
+                                    }
+                                />
+                            </div>
+                        ) : (
+                            <table className="min-w-full divide-y divide-border text-xs">
+                                <thead className="bg-surface-raised text-left font-semibold text-muted uppercase">
                                     <tr>
-                                        <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                                            Aucun appareil saisi. Ajoutez vos récepteurs puis lancez le calcul.
-                                        </td>
+                                        <th className="px-4 py-2.5">Appareil</th>
+                                        <th className="px-4 py-2.5">Catégorie & Profil</th>
+                                        <th className="px-4 py-2.5 text-right">P (W)</th>
+                                        <th className="px-4 py-2.5 text-right">Qté</th>
+                                        <th className="px-4 py-2.5 text-right">h/j · j/s</th>
+                                        <th className="px-4 py-2.5 text-right">Wh/j moy.</th>
+                                        <th className="px-4 py-2.5 text-right"></th>
                                     </tr>
-                                ) : (
-                                    appliances.map((a) => {
-                                        const wh = a.rated_power_w * a.quantity * a.daily_hours * a.utilization_factor;
+                                </thead>
+                                <tbody className="divide-y divide-border bg-surface">
+                                    {appliances.map((a) => {
+                                        const weekFactor = (a.usage_days_per_week ?? 7) / 7;
+                                        const wh = a.rated_power_w * a.quantity * a.daily_hours * a.utilization_factor * weekFactor;
                                         const hasCustomProfile = Array.isArray(a.hourly_profile_json) && a.hourly_profile_json.length === 24;
+                                        const prio = PRIORITY_META[a.priority] ?? { label: a.priority, tone: 'neutral' as const };
                                         return (
-                                            <tr key={a.id} className="hover:bg-slate-50">
+                                            <tr key={a.id} className="hover:bg-surface-raised/60">
                                                 <td className="px-4 py-2.5">
-                                                    <div className="font-medium text-slate-900">{a.name}</div>
-                                                    <div className="text-[11px] text-slate-400">
-                                                        {a.load_type} · cos φ {a.power_factor} · ku {a.utilization_factor} · k_start ×{a.startup_factor}
+                                                    <div className="font-medium text-text">{a.name}</div>
+                                                    <div className="font-mono text-[11px] text-muted">
+                                                        {a.load_type}
+                                                        {a.voltage_v ? ` ${a.voltage_v}V` : ''}
+                                                        {a.nominal_current_a ? ` · ${a.nominal_current_a}A` : ''}
+                                                        {' · '}cos φ {a.power_factor} · ku {a.utilization_factor} · ks {a.simultaneity_factor} · ×{a.startup_factor}
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-2.5">
                                                     <div className="flex flex-wrap gap-1">
-                                                        <Badge tone={a.priority === 'critical' ? 'rose' : 'slate'}>{a.priority}</Badge>
-                                                        {hasCustomProfile && <Badge tone="amber">24h défini</Badge>}
+                                                        <Badge tone="neutral">{APPLIANCE_CATEGORY_LABELS[a.category] ?? a.category}</Badge>
+                                                        <Badge tone={prio.tone}>{prio.label}</Badge>
+                                                        {hasCustomProfile && <Badge tone="accent">24h défini</Badge>}
                                                     </div>
                                                 </td>
-                                                <td className="px-4 py-2.5 text-right font-mono tabular-nums">{a.rated_power_w}</td>
+                                                <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatNumber(a.rated_power_w, 1)}</td>
                                                 <td className="px-4 py-2.5 text-right font-mono tabular-nums">{a.quantity}</td>
-                                                <td className="px-4 py-2.5 text-right font-mono tabular-nums">{a.daily_hours}</td>
-                                                <td className="px-4 py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                                                    {Math.round(wh)}
+                                                <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                                                    {a.daily_hours}h · {a.usage_days_per_week ?? 7}j
+                                                </td>
+                                                <td className="px-4 py-2.5 text-right font-mono font-semibold text-text tabular-nums">
+                                                    {formatNumber(Math.round(wh), 0)}
                                                 </td>
                                                 <td className="px-4 py-2.5 text-right">
                                                     {hasPermission(perms, 'buildings.update') && (
-                                                        <div className="inline-flex items-center gap-2">
-                                                            <button
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <Button
                                                                 type="button"
+                                                                variant="ghost"
+                                                                size="sm"
                                                                 onClick={() => openEdit(a)}
+                                                                aria-label={`Modifier ${a.name}`}
                                                                 title="Modifier"
-                                                                className="text-slate-500 hover:text-amber-700"
                                                             >
                                                                 <Pencil className="h-3.5 w-3.5" />
-                                                            </button>
-                                                            <button
+                                                            </Button>
+                                                            <Button
                                                                 type="button"
-                                                                onClick={() => removeAppliance(a.id)}
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                onClick={() => setDeleting(a)}
+                                                                aria-label={`Supprimer ${a.name}`}
                                                                 title="Supprimer"
-                                                                className="text-rose-500 hover:text-rose-700"
+                                                                className="text-danger hover:text-danger"
                                                             >
                                                                 <Trash2 className="h-3.5 w-3.5" />
-                                                            </button>
+                                                            </Button>
                                                         </div>
                                                     )}
                                                 </td>
                                             </tr>
                                         );
-                                    })
-                                )}
-                            </tbody>
-                        </table>
+                                    })}
+                                </tbody>
+                            </table>
+                        )}
                     </div>
                 </Card>
 
                 <div className="space-y-5">
                     <IssuePanel run={currentRun} />
 
-                    {history.length > 0 && (
+                    {categoryBreakdown.length > 0 && (
                         <Card className="p-4">
-                            <h3 className="text-xs font-semibold text-slate-700 uppercase">Historique des versions</h3>
-                            <div className="mt-2.5 divide-y divide-slate-100 text-xs">
-                                {history.map((h) => (
-                                    <div key={h.id} className="flex items-center justify-between py-2">
-                                        <span className="font-mono font-semibold text-slate-800">v{h.version_number}</span>
-                                        <span className="tabular-nums text-slate-600">
-                                            {String(h.summary_metrics_json?.daily_kwh ?? '—')} kWh/j
-                                        </span>
-                                        <Badge tone={h.status === 'valid' ? 'emerald' : 'amber'}>{h.status}</Badge>
+                            <h3 className="flex items-center gap-1.5 font-heading text-xs font-semibold text-text uppercase">
+                                <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                                Répartition par catégorie de charge
+                            </h3>
+                            <div className="mt-3 space-y-2.5">
+                                {categoryBreakdown.map(([cat, stats]) => (
+                                    <div key={cat}>
+                                        <div className="flex justify-between text-xs tabular-nums">
+                                            <span className="font-medium text-text">{APPLIANCE_CATEGORY_LABELS[cat] ?? cat}</span>
+                                            <span className="font-mono text-muted">
+                                                {formatUnit(stats.daily_wh, 'Wh/j', 0)} ({formatNumber(stats.share_pct, 1)} %)
+                                            </span>
+                                        </div>
+                                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-raised">
+                                            <div
+                                                className="h-full rounded-full bg-primary"
+                                                style={{ width: `${Math.min(100, stats.share_pct)}%` }}
+                                            />
+                                        </div>
                                     </div>
                                 ))}
+                            </div>
+                        </Card>
+                    )}
+
+                    {history.length > 0 && (
+                        <Card className="p-4">
+                            <h3 className="font-heading text-xs font-semibold text-text uppercase">Historique des versions</h3>
+                            <div className="mt-2.5 divide-y divide-border text-xs">
+                                {history.map((h) => {
+                                    const st = RUN_STATUS_META[h.status] ?? { label: h.status, tone: 'neutral' as const };
+                                    return (
+                                        <div key={h.id} className="flex items-center justify-between py-2">
+                                            <span className="font-mono font-semibold text-text">v{h.version_number}</span>
+                                            <span className="font-mono text-muted tabular-nums">
+                                                {formatUnit(h.summary_metrics_json?.daily_kwh as number | undefined, 'kWh/j', 2)}
+                                            </span>
+                                            <Badge tone={st.tone}>{st.label}</Badge>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </Card>
                     )}
@@ -354,20 +459,20 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
 
             {hourlySeries.length > 0 && (
                 <Card className="mt-6 p-5">
-                    <h3 className="mb-4 text-sm font-semibold text-slate-900">Courbe de charge horaire estimée (24 h)</h3>
+                    <h3 className="mb-4 font-heading text-sm font-semibold text-text">Courbe de charge horaire estimée (24 h)</h3>
                     <div className="h-64 w-full">
                         <ResponsiveContainer width="100%" height="100%">
                             <AreaChart data={hourlySeries}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
-                                <YAxis tick={{ fontSize: 11 }} unit=" W" />
+                                <CartesianGrid strokeDasharray="3 3" stroke="#D6D3C8" />
+                                <XAxis dataKey="hour" tick={{ fontSize: 11, fill: '#57534E' }} />
+                                <YAxis tick={{ fontSize: 11, fill: '#57534E' }} unit=" W" />
                                 <Tooltip />
                                 <Area
                                     type="monotone"
                                     dataKey="powerW"
                                     name="Puissance moyenne (W)"
-                                    stroke="#d97706"
-                                    fill="#fde68a"
+                                    stroke="#C4680E"
+                                    fill="#F5DFC6"
                                     strokeWidth={2}
                                 />
                             </AreaChart>
@@ -397,23 +502,19 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                             value={form.data.category}
                             onChange={(e) => form.setData('category', e.target.value)}
                         >
-                            <option value="lighting">Éclairage</option>
-                            <option value="cooling">Froid / Réfrigération</option>
-                            <option value="it_office">Informatique / Bureautique</option>
-                            <option value="motor">Moteur / Pompage</option>
-                            <option value="hvac">Climatisation / HVAC</option>
-                            <option value="medical">Médical</option>
-                            <option value="kitchen">Cuisine</option>
-                            <option value="process">Process industriel</option>
-                            <option value="other">Autre</option>
+                            {Object.entries(APPLIANCE_CATEGORY_LABELS).map(([k, label]) => (
+                                <option key={k} value={k}>
+                                    {label}
+                                </option>
+                            ))}
                         </SelectField>
                         <SelectField
                             label="Type de courant"
                             value={form.data.load_type}
                             onChange={(e) => form.setData('load_type', e.target.value as 'AC' | 'DC')}
                         >
-                            <option value="AC">AC</option>
-                            <option value="DC">DC</option>
+                            <option value="AC">AC (Courant alternatif)</option>
+                            <option value="DC">DC (Courant continu)</option>
                         </SelectField>
                         <SelectField
                             label="Priorité"
@@ -442,6 +543,24 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                             error={form.errors.quantity}
                         />
                         <InputField
+                            label="Tension d'alimentation (V)"
+                            type="number"
+                            step="1"
+                            value={form.data.voltage_v}
+                            onChange={(e) => form.setData('voltage_v', e.target.value)}
+                            error={form.errors.voltage_v}
+                            hint="Optionnel — ex. 230 V AC ou 48 V DC"
+                        />
+                        <InputField
+                            label="Courant nominal In (A)"
+                            type="number"
+                            step="0.01"
+                            value={form.data.nominal_current_a}
+                            onChange={(e) => form.setData('nominal_current_a', e.target.value)}
+                            error={form.errors.nominal_current_a}
+                            hint="Optionnel — issu de la plaque signalétique"
+                        />
+                        <InputField
                             label="Durée d'utilisation (h/j)"
                             type="number"
                             step="0.25"
@@ -451,12 +570,23 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                             error={form.errors.daily_hours}
                         />
                         <InputField
+                            label="Jours d'utilisation / semaine (1–7)"
+                            type="number"
+                            min={1}
+                            max={7}
+                            required
+                            value={form.data.usage_days_per_week}
+                            onChange={(e) => form.setData('usage_days_per_week', e.target.value)}
+                            error={form.errors.usage_days_per_week}
+                        />
+                        <InputField
                             label="Facteur de puissance cos(φ)"
                             type="number"
                             step="0.01"
                             required
                             value={form.data.power_factor}
                             onChange={(e) => form.setData('power_factor', e.target.value)}
+                            error={form.errors.power_factor}
                         />
                         <InputField
                             label="Facteur démarrage (k_start)"
@@ -465,6 +595,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                             required
                             value={form.data.startup_factor}
                             onChange={(e) => form.setData('startup_factor', e.target.value)}
+                            error={form.errors.startup_factor}
                         />
                         <InputField
                             label="Facteur d'utilisation (ku)"
@@ -473,14 +604,24 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                             required
                             value={form.data.utilization_factor}
                             onChange={(e) => form.setData('utilization_factor', e.target.value)}
+                            error={form.errors.utilization_factor}
+                        />
+                        <InputField
+                            label="Coefficient de simultanéité (ks)"
+                            type="number"
+                            step="0.05"
+                            required
+                            value={form.data.simultaneity_factor}
+                            onChange={(e) => form.setData('simultaneity_factor', e.target.value)}
+                            error={form.errors.simultaneity_factor}
                         />
                     </div>
 
                     {/* Visual 24-hour Schedule Picker */}
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="rounded border border-border bg-surface-raised p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                                <Clock className="h-3.5 w-3.5 text-amber-600" />
+                            <span className="flex items-center gap-1.5 text-xs font-semibold text-text">
+                                <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                                 Profil horaire 24 h (optionnel — cliquez les heures actives)
                             </span>
                             <div className="flex flex-wrap gap-1">
@@ -495,23 +636,24 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                                         key={preset}
                                         type="button"
                                         onClick={() => applyPreset(preset as 'night' | 'day' | 'office' | 'always' | 'clear')}
-                                        className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-amber-50"
+                                        className="cursor-pointer rounded border border-border-strong bg-surface px-2 py-0.5 text-[10px] font-medium text-text hover:bg-primary-soft hover:text-primary"
                                     >
                                         {label}
                                     </button>
                                 ))}
                             </div>
                         </div>
-                        <div className="mt-3 grid grid-cols-12 gap-1">
+                        <div className="mt-3 grid grid-cols-6 gap-1 sm:grid-cols-12">
                             {activeProfile.map((val, hour) => (
                                 <button
                                     key={hour}
                                     type="button"
                                     onClick={() => toggleHour(hour)}
-                                    className={`rounded py-1.5 font-mono text-[10px] font-semibold transition ${
+                                    aria-pressed={val > 0}
+                                    className={`cursor-pointer rounded py-1.5 font-mono text-[10px] font-semibold transition ${
                                         val > 0
-                                            ? 'bg-amber-500 text-slate-950 shadow-2xs'
-                                            : 'border border-slate-200 bg-white text-slate-500 hover:bg-slate-100'
+                                            ? 'bg-accent text-white'
+                                            : 'border border-border bg-surface text-muted hover:bg-surface-raised'
                                     }`}
                                 >
                                     {String(hour).padStart(2, '0')}h
@@ -520,16 +662,26 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                         </div>
                     </div>
 
-                    <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                    <div className="flex justify-end gap-2 border-t border-border pt-4">
                         <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
                             Annuler
                         </Button>
-                        <Button type="submit" disabled={form.processing}>
+                        <Button type="submit" loading={form.processing}>
                             {editing ? 'Mettre à jour' : 'Enregistrer'}
                         </Button>
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(deleting)}
+                onClose={() => setDeleting(null)}
+                onConfirm={confirmDeleteAppliance}
+                title="Supprimer cet appareil ?"
+                message={deleting ? `L'appareil « ${deleting.name} » sera retiré de l'inventaire énergétique. Relancez le calcul pour actualiser le bilan.` : ''}
+                confirmLabel="Supprimer"
+                tone="danger"
+            />
         </AppLayout>
     );
 }

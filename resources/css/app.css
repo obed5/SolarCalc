@@ -1,17 +1,129 @@
 @import 'tailwindcss';
 
-@theme {
-    --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-    --color-brand-50: #fffbeb;
-    --color-brand-100: #fef3c7;
-    --color-brand-500: #f59e0b;
-    --color-brand-600: #d97706;
-    --color-brand-700: #b45309;
+:root {
+    --brand-bg: #F5F4EF;
+    --brand-surface: #FFFFFF;
+    --brand-surface-raised: #ECEAE2;
+    --brand-sidebar: #16212A;
+    --brand-sidebar-surface: #1F2E3A;
+    --brand-sidebar-border: #2B3D4C;
+    --brand-sidebar-text: #EAF0F4;
+    --brand-sidebar-muted: #9DB0BE;
+    --brand-border: #D6D3C8;
+    --brand-border-strong: #B8B4A6;
+    --brand-text: #15222E;
+    --brand-text-muted: #52606D;
+    --brand-primary: #0D5C75;
+    --brand-primary-hover: #094558;
+    --brand-primary-soft: #E5F1F5;
+    --brand-primary-contrast: #FFFFFF;
+    --brand-accent: #C4680E;
+    --brand-accent-soft: #FDF1E4;
+    --brand-success: #18794E;
+    --brand-success-soft: #E8F6EE;
+    --brand-warning: #A65A0A;
+    --brand-warning-soft: #FDF3E3;
+    --brand-danger: #B91C1C;
+    --brand-danger-soft: #FCEAEA;
+    --brand-info: #1D63B8;
+    --brand-info-soft: #EBF3FC;
+    --brand-radius: 6px;
+    --brand-shadow-overlay: 0 10px 28px -6px rgba(21, 34, 46, 0.16);
+}
+
+@theme inline {
+    --color-*: initial;
+    --color-white: #ffffff;
+    --color-black: #15222E;
+    --color-transparent: transparent;
+    --color-current: currentColor;
+
+    --color-bg: var(--brand-bg);
+    --color-surface: var(--brand-surface);
+    --color-surface-raised: var(--brand-surface-raised);
+    --color-sidebar: var(--brand-sidebar);
+    --color-sidebar-surface: var(--brand-sidebar-surface);
+    --color-sidebar-border: var(--brand-sidebar-border);
+    --color-sidebar-text: var(--brand-sidebar-text);
+    --color-sidebar-muted: var(--brand-sidebar-muted);
+    --color-border: var(--brand-border);
+    --color-border-strong: var(--brand-border-strong);
+    --color-text: var(--brand-text);
+    --color-muted: var(--brand-text-muted);
+
+    --color-primary: var(--brand-primary);
+    --color-primary-hover: var(--brand-primary-hover);
+    --color-primary-soft: var(--brand-primary-soft);
+    --color-primary-contrast: var(--brand-primary-contrast);
+
+    --color-accent: var(--brand-accent);
+    --color-accent-soft: var(--brand-accent-soft);
+
+    --color-success: var(--brand-success);
+    --color-success-soft: var(--brand-success-soft);
+    --color-warning: var(--brand-warning);
+    --color-warning-soft: var(--brand-warning-soft);
+    --color-danger: var(--brand-danger);
+    --color-danger-soft: var(--brand-danger-soft);
+    --color-info: var(--brand-info);
+    --color-info-soft: var(--brand-info-soft);
+
+    --font-heading: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-body: 'Public Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Public Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+
+    --radius-*: initial;
+    --radius-none: 0px;
+    --radius-sm: 4px;
+    --radius-DEFAULT: var(--brand-radius);
+    --radius-md: var(--brand-radius);
+    --radius-lg: var(--brand-radius);
+    --radius-full: 9999px;
+
+    --shadow-*: initial;
+    --shadow-none: none;
+    --shadow-overlay: var(--brand-shadow-overlay);
 }
 
 @layer base {
+    html {
+        background-color: var(--brand-bg);
+        color: var(--brand-text);
+        font-family: var(--font-body);
+    }
+
+    h1, h2, h3, h4 {
+        font-family: var(--font-heading);
+    }
+
     .tabular-nums {
         font-variant-numeric: tabular-nums;
     }
+
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid var(--brand-primary);
+        outline-offset: 2px;
+    }
+}
+
+/* Signature visuelle SolarCalc : trame millimétrée discrète & filet cuivre supérieur */
+.bg-tech-grid {
+    background-color: var(--brand-bg);
+    background-image:
+        linear-gradient(to right, rgba(21, 34, 46, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(21, 34, 46, 0.045) 1px, transparent 1px);
+    background-size: 16px 16px;
+}
+
+.bg-tech-grid-dark {
+    background-color: var(--brand-sidebar);
+    background-image:
+        linear-gradient(to right, rgba(234, 240, 244, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(234, 240, 244, 0.05) 1px, transparent 1px);
+    background-size: 20px 20px;
+}
+
+.heliotech-top-bar {
+    border-top: 3px solid var(--brand-accent);
 }

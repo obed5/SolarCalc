@@ -4,14 +4,16 @@ import {
     Activity,
     ArrowRight,
     Building2,
+    Calculator,
     FolderKanban,
     ShieldCheck,
     Users,
 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, DemoBadge } from '@/components/ui/Primitives';
+import { Badge, Button, Card, DemoBadge, EmptyState, KpiCard } from '@/components/ui/Primitives';
 import type { ActivityLogItem, Project } from '@/types';
 import { routeUrl } from '@/lib/ziggy';
+import { formatDateTime, formatNumber, PROJECT_STATUS_META } from '@/lib/format';
 
 interface DashboardProps {
     stats: {
@@ -25,94 +27,104 @@ interface DashboardProps {
     recentActivities: ActivityLogItem[];
 }
 
-const statusMap: Record<string, { label: string; tone: 'slate' | 'blue' | 'amber' | 'emerald' }> = {
-    draft: { label: 'Brouillon', tone: 'slate' },
-    in_study: { label: 'En étude', tone: 'blue' },
-    quoted: { label: 'Devis émis', tone: 'amber' },
-    approved: { label: 'Validé', tone: 'emerald' },
-    archived: { label: 'Archivé', tone: 'slate' },
-};
-
 export default function DashboardIndex({ stats, recentProjects, recentActivities }: DashboardProps) {
-    const kpis = [
-        { label: 'Clients', value: stats.clients_count, icon: Users, color: 'text-sky-600 bg-sky-50' },
-        { label: 'Projets actifs', value: `${stats.active_projects_count} / ${stats.projects_count}`, icon: FolderKanban, color: 'text-amber-600 bg-amber-50' },
-        { label: 'Bâtiments suivis', value: stats.buildings_count, icon: Building2, color: 'text-emerald-600 bg-emerald-50' },
-        { label: 'Profils normatifs IEC', value: stats.norm_profiles_count, icon: ShieldCheck, color: 'text-violet-600 bg-violet-50' },
-    ];
-
     return (
         <AppLayout
             title="Tableau de bord"
             subtitle="Vue d'ensemble des études solaires et électriques de votre organisation"
             actions={
-                <Link href={routeUrl('projects.index')}>
-                    <Button variant="accent" size="sm">
-                        Accéder aux projets
-                        <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Link href="/calculators">
+                        <Button variant="secondary" size="sm">
+                            <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                            Calculateurs rapides
+                        </Button>
+                    </Link>
+                    <Link href={routeUrl('projects.index')}>
+                        <Button variant="primary" size="sm">
+                            Accéder aux projets
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                    </Link>
+                </div>
             }
         >
             <Head title="Tableau de bord" />
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {kpis.map((kpi) => {
-                    const Icon = kpi.icon;
-                    return (
-                        <Card key={kpi.label} className="p-5">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-medium text-slate-500">{kpi.label}</span>
-                                <span className={`rounded-lg p-2 ${kpi.color}`}>
-                                    <Icon className="h-4 w-4" />
-                                </span>
-                            </div>
-                            <div className="mt-3 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                                {kpi.value}
-                            </div>
-                        </Card>
-                    );
-                })}
+                <KpiCard
+                    label="Clients"
+                    value={formatNumber(stats.clients_count, 0)}
+                    icon={Users}
+                    tone="info"
+                />
+                <KpiCard
+                    label="Projets actifs"
+                    value={`${formatNumber(stats.active_projects_count, 0)} / ${formatNumber(stats.projects_count, 0)}`}
+                    icon={FolderKanban}
+                    tone="accent"
+                />
+                <KpiCard
+                    label="Bâtiments suivis"
+                    value={formatNumber(stats.buildings_count, 0)}
+                    icon={Building2}
+                    tone="success"
+                />
+                <KpiCard
+                    label="Profils normatifs IEC"
+                    value={formatNumber(stats.norm_profiles_count, 0)}
+                    icon={ShieldCheck}
+                    tone="primary"
+                />
             </div>
 
             <div className="mt-6 grid gap-6 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
-                    <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                    <div className="flex items-center justify-between border-b border-border bg-tech-grid px-5 py-3.5">
                         <div>
-                            <h2 className="text-sm font-semibold text-slate-900">Projets récents</h2>
-                            <p className="text-xs text-slate-500">Accès rapide aux études multi-bâtiments</p>
+                            <h2 className="font-heading text-sm font-bold text-text">Projets récents</h2>
+                            <p className="text-xs text-muted">Accès rapide aux études multi-bâtiments</p>
                         </div>
-                        <Link href={routeUrl('projects.index')} className="text-xs font-medium text-amber-700 hover:underline">
+                        <Link href={routeUrl('projects.index')} className="text-xs font-semibold text-primary hover:underline">
                             Voir tout
                         </Link>
                     </div>
-                    <div className="divide-y divide-slate-100">
+                    <div className="divide-y divide-border">
                         {recentProjects.length === 0 ? (
-                            <div className="px-5 py-10 text-center text-sm text-slate-500">
-                                Aucun projet enregistré pour l&apos;instant.
+                            <div className="p-5">
+                                <EmptyState
+                                    icon={FolderKanban}
+                                    title="Aucun projet enregistré"
+                                    description="Créez votre premier projet solaire ou lancez un calcul électrique autonome."
+                                    action={
+                                        <Link href={routeUrl('projects.index')}>
+                                            <Button size="sm">Créer un projet</Button>
+                                        </Link>
+                                    }
+                                />
                             </div>
                         ) : (
                             recentProjects.map((project) => {
-                                const st = statusMap[project.status] ?? statusMap.draft;
+                                const st = PROJECT_STATUS_META[project.status] ?? PROJECT_STATUS_META.draft;
                                 return (
                                     <Link
                                         key={project.id}
                                         href={routeUrl('projects.show', project.id)}
-                                        className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-slate-50"
+                                        className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-bg"
                                     >
                                         <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-mono text-xs font-semibold text-amber-700">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-mono text-xs font-semibold text-primary">
                                                     {project.reference}
                                                 </span>
-                                                <span className="truncate text-sm font-medium text-slate-900">
+                                                <span className="truncate text-sm font-medium text-text">
                                                     {project.name}
                                                 </span>
                                                 {project.is_demo && <DemoBadge />}
                                             </div>
-                                            <div className="mt-0.5 text-xs text-slate-500">
+                                            <div className="mt-0.5 text-xs text-muted">
                                                 {project.client?.name} · {project.city ?? project.country} ·{' '}
-                                                <span className="font-medium text-slate-700">
+                                                <span className="font-medium text-text tabular-nums">
                                                     {project.buildings_count ?? 0} bâtiment(s)
                                                 </span>
                                             </div>
@@ -126,22 +138,24 @@ export default function DashboardIndex({ stats, recentProjects, recentActivities
                 </Card>
 
                 <Card>
-                    <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-4">
-                        <Activity className="h-4 w-4 text-slate-500" />
-                        <h2 className="text-sm font-semibold text-slate-900">Journal récent</h2>
+                    <div className="flex items-center gap-2 border-b border-border bg-tech-grid px-5 py-3.5">
+                        <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
+                        <h2 className="font-heading text-sm font-bold text-text">Journal récent</h2>
                     </div>
-                    <div className="divide-y divide-slate-100">
+                    <div className="divide-y divide-border">
                         {recentActivities.length === 0 ? (
-                            <div className="px-5 py-10 text-center text-xs text-slate-500">
+                            <div className="px-5 py-10 text-center text-xs text-muted">
                                 Aucune action journalisée pour le moment.
                             </div>
                         ) : (
                             recentActivities.map((item) => (
                                 <div key={item.id} className="px-5 py-3">
-                                    <div className="text-xs font-medium text-slate-800">{item.description}</div>
-                                    <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                                    <div className="text-xs font-medium text-text">{item.description}</div>
+                                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
                                         <span>{item.user?.name ?? 'Système'}</span>
-                                        <span className="font-mono">{item.action}</span>
+                                        <span className="font-mono text-[11px] tabular-nums">
+                                            {formatDateTime(item.created_at)}
+                                        </span>
                                     </div>
                                 </div>
                             ))

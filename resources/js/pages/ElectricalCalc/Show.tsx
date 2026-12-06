@@ -1,11 +1,22 @@
 import React, { useState } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Cable, Calculator, Pencil, Plus, Scale, ShieldCheck, Trash2 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import IssuePanel from '@/components/domain/IssuePanel';
-import { Badge, Button, Card, InputField, Modal, SelectField } from '@/components/ui/Primitives';
-import type { Building, CalculationRun, ElectricalCircuit, Project } from '@/types';
-import { routeUrl } from '@/lib/ziggy';
+import { ProjectContextBar } from '@/components/domain/ProjectContextBar';
+import {
+    Badge,
+    Button,
+    Card,
+    ConfirmDialog,
+    EmptyState,
+    InputField,
+    Modal,
+    SelectField,
+} from '@/components/ui/Primitives';
+import { PHASE_TYPE_LABELS, formatNumber, formatUnit } from '@/lib/format';
+import type { Building, CalculationRun, ElectricalCircuit, Project, SharedPageProps } from '@/types';
+import { hasPermission, routeUrl } from '@/lib/ziggy';
 
 interface ElectricalShowProps {
     project: Project;
@@ -14,9 +25,25 @@ interface ElectricalShowProps {
     currentRun: CalculationRun | null;
 }
 
+const CIRCUIT_TYPE_LABELS: Record<string, string> = {
+    lighting: 'Éclairage',
+    socket: 'Prises',
+    motor: 'Moteur',
+    hvac: 'Climatisation / HVAC',
+    pv_dc: 'String PV (DC)',
+    battery_dc: 'Liaison Batterie (DC)',
+    inverter_ac: 'Sortie Onduleur (AC)',
+    feeder: 'Colonne / Feeder',
+    control: 'Commande',
+};
+
 export default function ElectricalCalcShow({ project, building, circuits, currentRun }: ElectricalShowProps) {
+    const { auth } = usePage<SharedPageProps>().props;
+    const perms = auth.user?.permissions;
+
     const [modalOpen, setModalOpen] = useState(false);
     const [editingCircuit, setEditingCircuit] = useState<ElectricalCircuit | null>(null);
+    const [deletingCircuit, setDeletingCircuit] = useState<ElectricalCircuit | null>(null);
 
     const runForm = useForm({
         upstream_icc_ka: '6',
@@ -94,8 +121,11 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
         runForm.post(routeUrl('projects.buildings.electrical.run', [project.id, building.id]));
     };
 
-    const removeCircuit = (id: number) => {
-        router.delete(routeUrl('projects.buildings.electrical.circuits.destroy', [project.id, building.id, id]));
+    const confirmDeleteCircuit = () => {
+        if (!deletingCircuit) return;
+        router.delete(routeUrl('projects.buildings.electrical.circuits.destroy', [project.id, building.id, deletingCircuit.id]), {
+            onFinish: () => setDeletingCircuit(null),
+        });
     };
 
     const out = (currentRun?.outputs_json ?? {}) as Record<string, unknown>;
@@ -103,42 +133,51 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
     const earthing = (out.earthing ?? null) as Record<string, unknown> | null;
     const balancing = (out.phase_balancing ?? null) as Record<string, unknown> | null;
 
+    const canEditCircuits = hasPermission(perms, 'buildings.update');
+    const canRunStudies = hasPermission(perms, 'studies.run');
+
     return (
         <AppLayout
             title={`Calculs électriques IEC — ${building.code}`}
-            subtitle={`${building.name} · Réseau ${building.phase_type === 'three_phase' ? 'Triphasé' : 'Monophasé'} ${building.nominal_voltage_v} V · Neutre ${building.earthing_system}`}
+            subtitle={`${building.name} · ${PHASE_TYPE_LABELS[building.phase_type] ?? building.phase_type} ${building.nominal_voltage_v} V · Régime ${building.earthing_system}`}
             actions={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Link href={routeUrl('projects.buildings.show', [project.id, building.id])}>
                         <Button variant="secondary" size="sm">
                             <ArrowLeft className="h-3.5 w-3.5" />
                             Bâtiment
                         </Button>
                     </Link>
-                    <Button variant="accent" size="sm" onClick={openCreateCircuit}>
-                        <Plus className="h-4 w-4" />
-                        Ajouter un circuit
-                    </Button>
+                    {canEditCircuits && (
+                        <Button variant="accent" size="sm" onClick={openCreateCircuit}>
+                            <Plus className="h-4 w-4" />
+                            Ajouter un circuit
+                        </Button>
+                    )}
                 </div>
             }
         >
             <Head title={`Calculs électriques — ${building.code}`} />
 
+            <ProjectContextBar project={project} building={building} activeStep="electrical" />
+
             {/* Calculation parameters bar */}
             <Card className="mb-6 p-4">
-                <form onSubmit={runCalc} className="grid items-end gap-3 sm:grid-cols-6">
+                <form onSubmit={runCalc} className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
                     <InputField
                         label="Icc amont (kA)"
                         type="number"
                         step="0.5"
                         value={runForm.data.upstream_icc_ka}
                         onChange={(e) => runForm.setData('upstream_icc_ka', e.target.value)}
+                        error={runForm.errors.upstream_icc_ka}
                     />
                     <InputField
                         label="Résistivité sol ρ (Ω·m)"
                         type="number"
                         value={runForm.data.soil_resistivity_ohm_m}
                         onChange={(e) => runForm.setData('soil_resistivity_ohm_m', e.target.value)}
+                        error={runForm.errors.soil_resistivity_ohm_m}
                     />
                     <InputField
                         label="Longueur piquet (m)"
@@ -146,12 +185,14 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                         step="0.5"
                         value={runForm.data.rod_length_m}
                         onChange={(e) => runForm.setData('rod_length_m', e.target.value)}
+                        error={runForm.errors.rod_length_m}
                     />
                     <InputField
                         label="Nb piquets"
                         type="number"
                         value={runForm.data.rod_count}
                         onChange={(e) => runForm.setData('rod_count', e.target.value)}
+                        error={runForm.errors.rod_count}
                     />
                     <SelectField
                         label="DDR IΔn (mA)"
@@ -163,99 +204,137 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                         <option value="300">300 mA</option>
                         <option value="500">500 mA</option>
                     </SelectField>
-                    <Button type="submit" variant="primary" disabled={runForm.processing}>
-                        <Calculator className="h-4 w-4" />
-                        Calculer IEC
-                    </Button>
+                    {canRunStudies ? (
+                        <Button type="submit" variant="primary" loading={runForm.processing}>
+                            <Calculator className="h-4 w-4" />
+                            Calculer IEC
+                        </Button>
+                    ) : (
+                        <div className="text-xs text-muted">Lecture seule</div>
+                    )}
                 </form>
             </Card>
 
             {/* Circuits Table */}
-            <Card className="overflow-hidden">
-                <div className="border-b border-slate-200 px-5 py-3.5">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                        <Cable className="h-4 w-4 text-amber-500" />
+            <Card className="overflow-hidden" accentTop>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+                    <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-text">
+                        <Cable className="h-4 w-4 text-primary" aria-hidden="true" />
                         Circuits & Note de calcul câbles / protections ({circuits.length})
                     </h2>
+                    <Link
+                        href={routeUrl('calculators.index')}
+                        className="text-xs font-medium text-primary hover:underline"
+                    >
+                        Ouvrir les calculateurs autonomes →
+                    </Link>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-200 text-xs">
-                        <thead className="bg-slate-50 text-left font-semibold text-slate-600 uppercase">
-                            <tr>
-                                <th className="px-4 py-2.5">Code / Nom</th>
-                                <th className="px-4 py-2.5">Phase / U</th>
-                                <th className="px-4 py-2.5 text-right">P (W) / L (m)</th>
-                                <th className="px-4 py-2.5 text-right">Ib (A)</th>
-                                <th className="px-4 py-2.5 text-right">Section (mm²)</th>
-                                <th className="px-4 py-2.5 text-right">ΔU (%)</th>
-                                <th className="px-4 py-2.5 text-right">Icc fin (kA)</th>
-                                <th className="px-4 py-2.5">Protection recommandée</th>
-                                <th className="px-4 py-2.5"></th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
-                            {circuits.length === 0 ? (
+                    {circuits.length === 0 ? (
+                        <div className="p-6">
+                            <EmptyState
+                                icon={Cable}
+                                title="Aucun circuit électrique saisi"
+                                description="Déclarez les départs (éclairage, prises, moteurs, strings PV, liaisons batteries) pour dimensionner les sections et protections IEC 60364."
+                                action={
+                                    canEditCircuits && (
+                                        <Button variant="primary" size="sm" onClick={openCreateCircuit}>
+                                            <Plus className="h-4 w-4" />
+                                            Ajouter un circuit
+                                        </Button>
+                                    )
+                                }
+                            />
+                        </div>
+                    ) : (
+                        <table className="min-w-full divide-y divide-border text-xs">
+                            <thead className="bg-surface-raised text-left font-semibold text-muted uppercase">
                                 <tr>
-                                    <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
-                                        Aucun circuit saisi.
-                                    </td>
+                                    <th className="px-4 py-2.5">Code / Nom</th>
+                                    <th className="px-4 py-2.5">Phase / U</th>
+                                    <th className="px-4 py-2.5 text-right">P (W) / L (m)</th>
+                                    <th className="px-4 py-2.5 text-right">Ib (A)</th>
+                                    <th className="px-4 py-2.5 text-right">Section (mm²)</th>
+                                    <th className="px-4 py-2.5 text-right">ΔU (%)</th>
+                                    <th className="px-4 py-2.5 text-right">Icc fin (kA)</th>
+                                    <th className="px-4 py-2.5">Protection recommandée</th>
+                                    <th className="px-4 py-2.5 text-right"></th>
                                 </tr>
-                            ) : (
-                                circuits.map((c) => {
+                            </thead>
+                            <tbody className="divide-y divide-border bg-surface">
+                                {circuits.map((c) => {
                                     const calc = calcCircuits.find((x) => x.code === c.code);
+                                    const vdropOk = calc ? Boolean(calc.vdrop_compliant ?? true) : true;
                                     return (
-                                        <tr key={c.id} className="hover:bg-slate-50">
+                                        <tr key={c.id} className="hover:bg-surface-raised/60">
                                             <td className="px-4 py-2.5">
-                                                <div className="font-mono font-semibold text-amber-700">{c.code}</div>
-                                                <div className="text-slate-800">{c.name}</div>
+                                                <div className="font-mono font-semibold text-primary">{c.code}</div>
+                                                <div className="text-text">{c.name}</div>
+                                                <div className="text-[11px] text-muted">
+                                                    {CIRCUIT_TYPE_LABELS[c.circuit_type] ?? c.circuit_type} · Pose {c.installation_method} · {c.insulation_type} · {c.ambient_temp_c}°C · Grp ×{c.grouping_circuits_count}
+                                                </div>
                                             </td>
                                             <td className="px-4 py-2.5 font-mono">
-                                                <Badge tone="blue">{c.phase_assignment}</Badge> {c.voltage_v} V
+                                                <Badge tone={c.phase_assignment === 'DC' ? 'accent' : 'info'}>{c.phase_assignment}</Badge>{' '}
+                                                <span className="tabular-nums">{c.voltage_v} V</span>
                                             </td>
                                             <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                                                {c.power_w} W / {c.length_m} m
+                                                {formatNumber(c.power_w, 0)} W / {formatNumber(c.length_m, 1)} m
                                             </td>
                                             <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums">
-                                                {c.calculated_current_a ?? '—'}
+                                                {c.calculated_current_a !== null ? formatNumber(c.calculated_current_a, 2) : '—'}
                                             </td>
-                                            <td className="px-4 py-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
-                                                {c.calculated_section_mm2 ? `${c.calculated_section_mm2} mm² ${c.conductor_material}` : '—'}
-                                            </td>
-                                            <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                                                {c.calculated_vdrop_pct !== null ? `${c.calculated_vdrop_pct}%` : '—'}
+                                            <td className="px-4 py-2.5 text-right font-mono font-bold text-text tabular-nums">
+                                                {c.calculated_section_mm2 ? `${formatNumber(c.calculated_section_mm2, 1)} mm² ${c.conductor_material}` : '—'}
                                             </td>
                                             <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                                                {c.calculated_icc_ka ?? '—'}
+                                                {c.calculated_vdrop_pct !== null ? (
+                                                    <Badge tone={vdropOk ? 'success' : 'danger'}>
+                                                        {formatNumber(c.calculated_vdrop_pct, 2)} %
+                                                    </Badge>
+                                                ) : (
+                                                    '—'
+                                                )}
                                             </td>
-                                            <td className="px-4 py-2.5 text-[11px] text-slate-600">
+                                            <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                                                {c.calculated_icc_ka !== null ? formatNumber(c.calculated_icc_ka, 2) : '—'}
+                                            </td>
+                                            <td className="px-4 py-2.5 text-[11px] text-muted">
                                                 {String(calc?.protection_recommendation ?? 'Lancer le calcul')}
                                             </td>
                                             <td className="px-4 py-2.5 text-right">
-                                                <div className="inline-flex items-center gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openEditCircuit(c)}
-                                                        title="Modifier"
-                                                        className="text-slate-500 hover:text-amber-700"
-                                                    >
-                                                        <Pencil className="h-3.5 w-3.5" />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeCircuit(c.id)}
-                                                        title="Supprimer"
-                                                        className="text-rose-500 hover:text-rose-700"
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </button>
-                                                </div>
+                                                {canEditCircuits && (
+                                                    <div className="inline-flex items-center gap-1">
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => openEditCircuit(c)}
+                                                            aria-label={`Modifier ${c.code}`}
+                                                            title="Modifier"
+                                                        >
+                                                            <Pencil className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setDeletingCircuit(c)}
+                                                            aria-label={`Supprimer ${c.code}`}
+                                                            title="Supprimer"
+                                                            className="text-danger hover:text-danger"
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                    </div>
+                                                )}
                                             </td>
                                         </tr>
                                     );
-                                })
-                            )}
-                        </tbody>
-                    </table>
+                                })}
+                            </tbody>
+                        </table>
+                    )}
                 </div>
             </Card>
 
@@ -265,31 +344,31 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                     {earthing && (
                         <Card className="p-5">
                             <div className="flex items-center justify-between">
-                                <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                                <h3 className="flex items-center gap-2 font-heading text-sm font-semibold text-text">
+                                    <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
                                     Mise à la terre ({String(earthing.earthing_system ?? '')})
                                 </h3>
-                                <Badge tone={earthing.is_compliant ? 'emerald' : 'rose'}>
-                                    {earthing.is_compliant ? 'Conforme' : 'Non conforme'}
+                                <Badge tone={earthing.is_compliant ? 'success' : 'danger'}>
+                                    {earthing.is_compliant ? 'Conforme au critère UL' : 'Non conforme'}
                                 </Badge>
                             </div>
                             <div className="mt-3 grid grid-cols-3 gap-3 text-xs tabular-nums">
-                                <div className="rounded-lg bg-slate-50 p-3">
-                                    <div className="text-slate-500">Résistance Rt</div>
-                                    <div className="font-mono text-base font-bold text-slate-900">
-                                        {String(earthing.effective_resistance_ohm ?? '—')} Ω
+                                <div className="rounded border border-border bg-surface-raised p-3">
+                                    <div className="text-muted">Résistance Rt</div>
+                                    <div className="mt-1 font-mono text-base font-bold text-text">
+                                        {formatUnit(earthing.effective_resistance_ohm as number | undefined, 'Ω', 2)}
                                     </div>
                                 </div>
-                                <div className="rounded-lg bg-slate-50 p-3">
-                                    <div className="text-slate-500">Tension contact Uc</div>
-                                    <div className="font-mono text-base font-bold text-slate-900">
-                                        {String(earthing.touch_voltage_v ?? '—')} V
+                                <div className="rounded border border-border bg-surface-raised p-3">
+                                    <div className="text-muted">Tension contact Uc</div>
+                                    <div className="mt-1 font-mono text-base font-bold text-text">
+                                        {formatUnit(earthing.touch_voltage_v as number | undefined, 'V', 2)}
                                     </div>
                                 </div>
-                                <div className="rounded-lg bg-slate-50 p-3">
-                                    <div className="text-slate-500">Limite UL</div>
-                                    <div className="font-mono text-base font-bold text-slate-900">
-                                        ≤ {String(earthing.max_touch_voltage_limit_v ?? 50)} V
+                                <div className="rounded border border-border bg-surface-raised p-3">
+                                    <div className="text-muted">Limite UL</div>
+                                    <div className="mt-1 font-mono text-base font-bold text-text">
+                                        ≤ {formatUnit((earthing.max_touch_voltage_limit_v as number | undefined) ?? 50, 'V', 0)}
                                     </div>
                                 </div>
                             </div>
@@ -299,12 +378,12 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                     {balancing && Boolean(balancing.applicable) && (
                         <Card className="p-5">
                             <div className="flex items-center justify-between">
-                                <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                                    <Scale className="h-4 w-4 text-sky-600" />
+                                <h3 className="flex items-center gap-2 font-heading text-sm font-semibold text-text">
+                                    <Scale className="h-4 w-4 text-primary" aria-hidden="true" />
                                     Équilibrage des phases L1 / L2 / L3
                                 </h3>
-                                <Badge tone={balancing.is_balanced ? 'emerald' : 'amber'}>
-                                    Déséquilibre : {String(balancing.imbalance_pct ?? 0)}%
+                                <Badge tone={balancing.is_balanced ? 'success' : 'warning'}>
+                                    Déséquilibre : {formatNumber(balancing.imbalance_pct as number, 1)} %
                                 </Badge>
                             </div>
                             <div className="mt-4 space-y-2.5">
@@ -314,13 +393,13 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                                     const maxVal = Math.max(1, loads.L1 ?? 0, loads.L2 ?? 0, loads.L3 ?? 0);
                                     return (
                                         <div key={ph}>
-                                            <div className="flex justify-between text-xs font-medium text-slate-700 tabular-nums">
+                                            <div className="flex justify-between text-xs font-medium text-text tabular-nums">
                                                 <span>Phase {ph}</span>
-                                                <span className="font-mono">{val} W</span>
+                                                <span className="font-mono">{formatUnit(val, 'W', 0)}</span>
                                             </div>
-                                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-surface-raised">
                                                 <div
-                                                    className="h-full rounded-full bg-amber-500"
+                                                    className="h-full rounded-full bg-accent"
                                                     style={{ width: `${Math.min(100, (val / maxVal) * 100)}%` }}
                                                 />
                                             </div>
@@ -328,10 +407,10 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                                     );
                                 })}
                             </div>
-                            <div className="mt-3 text-xs text-slate-500">
+                            <div className="mt-3 text-xs text-muted">
                                 Déséquilibre atteignable après rééquilibrage proposé :{' '}
-                                <span className="font-mono font-semibold text-emerald-700">
-                                    {String(balancing.proposed_imbalance_pct ?? 0)}%
+                                <span className="font-mono font-semibold text-success">
+                                    {formatNumber(balancing.proposed_imbalance_pct as number, 1)} %
                                 </span>
                             </div>
                         </Card>
@@ -341,7 +420,11 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                 <IssuePanel run={currentRun} />
             </div>
 
-            <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingCircuit ? `Modifier le circuit ${editingCircuit.code}` : 'Ajouter un circuit électrique'}>
+            <Modal
+                open={modalOpen}
+                onClose={() => setModalOpen(false)}
+                title={editingCircuit ? `Modifier le circuit ${editingCircuit.code}` : 'Ajouter un circuit électrique'}
+            >
                 <form onSubmit={submitCircuit} className="space-y-4">
                     <div className="grid gap-3 sm:grid-cols-2">
                         <InputField
@@ -364,15 +447,11 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                             value={circuitForm.data.circuit_type}
                             onChange={(e) => circuitForm.setData('circuit_type', e.target.value)}
                         >
-                            <option value="lighting">Éclairage</option>
-                            <option value="socket">Prises</option>
-                            <option value="motor">Moteur</option>
-                            <option value="hvac">Climatisation / HVAC</option>
-                            <option value="pv_dc">String PV (DC)</option>
-                            <option value="battery_dc">Liaison Batterie (DC)</option>
-                            <option value="inverter_ac">Sortie Onduleur (AC)</option>
-                            <option value="feeder">Colonne / Feeder</option>
-                            <option value="control">Commande</option>
+                            {Object.entries(CIRCUIT_TYPE_LABELS).map(([k, label]) => (
+                                <option key={k} value={k}>
+                                    {label}
+                                </option>
+                            ))}
                         </SelectField>
                         <SelectField
                             label="Phase"
@@ -398,6 +477,7 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                             required
                             value={circuitForm.data.voltage_v}
                             onChange={(e) => circuitForm.setData('voltage_v', e.target.value)}
+                            error={circuitForm.errors.voltage_v}
                         />
                         <InputField
                             label="Puissance (W)"
@@ -405,13 +485,16 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                             required
                             value={circuitForm.data.power_w}
                             onChange={(e) => circuitForm.setData('power_w', e.target.value)}
+                            error={circuitForm.errors.power_w}
                         />
                         <InputField
                             label="Longueur aller simple (m)"
                             type="number"
+                            step="0.5"
                             required
                             value={circuitForm.data.length_m}
                             onChange={(e) => circuitForm.setData('length_m', e.target.value)}
+                            error={circuitForm.errors.length_m}
                         />
                         <InputField
                             label="cos(φ)"
@@ -420,6 +503,7 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                             required
                             value={circuitForm.data.power_factor}
                             onChange={(e) => circuitForm.setData('power_factor', e.target.value)}
+                            error={circuitForm.errors.power_factor}
                         />
                         <SelectField
                             label="Conducteur"
@@ -454,18 +538,40 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                             required
                             value={circuitForm.data.ambient_temp_c}
                             onChange={(e) => circuitForm.setData('ambient_temp_c', e.target.value)}
+                            error={circuitForm.errors.ambient_temp_c}
+                        />
+                        <InputField
+                            label="Nb circuits groupés (facteur kg)"
+                            type="number"
+                            min={1}
+                            max={20}
+                            required
+                            value={circuitForm.data.grouping_circuits_count}
+                            onChange={(e) => circuitForm.setData('grouping_circuits_count', e.target.value)}
+                            error={circuitForm.errors.grouping_circuits_count}
+                            hint="Nombre de circuits jointifs dans le même chemin de câbles"
                         />
                     </div>
-                    <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                    <div className="flex justify-end gap-2 border-t border-border pt-4">
                         <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
                             Annuler
                         </Button>
-                        <Button type="submit" disabled={circuitForm.processing}>
-                            Ajouter le circuit
+                        <Button type="submit" loading={circuitForm.processing}>
+                            {editingCircuit ? 'Mettre à jour le circuit' : 'Ajouter le circuit'}
                         </Button>
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                open={Boolean(deletingCircuit)}
+                onClose={() => setDeletingCircuit(null)}
+                onConfirm={confirmDeleteCircuit}
+                title="Supprimer ce circuit ?"
+                message={deletingCircuit ? `Le circuit ${deletingCircuit.code} (${deletingCircuit.name}) sera définitivement supprimé.` : ''}
+                confirmLabel="Supprimer"
+                tone="danger"
+            />
         </AppLayout>
     );
 }

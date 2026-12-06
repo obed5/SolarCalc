@@ -2,35 +2,40 @@ import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Activity,
-    ArrowLeft,
-    ArrowRight,
     BatteryCharging,
     Cable,
-    CheckCircle2,
     Cpu,
     DraftingCompass,
-    Home,
     Pencil,
+    ShieldCheck,
+    Sliders,
     Sun,
     Trash2,
     Zap,
 } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
-import { Badge, Button, Card, InputField, Modal, SelectField } from '@/components/ui/Primitives';
+import {
+    Badge,
+    Button,
+    Card,
+    ConfirmDialog,
+    InputField,
+    Modal,
+    SelectField,
+    TextareaField,
+} from '@/components/ui/Primitives';
+import { ProjectContextBar } from '@/components/domain/ProjectContextBar';
 import type { Building, Project, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
+import { formatNumber, PHASE_TYPE_LABELS, SYSTEM_TYPE_LABELS } from '@/lib/format';
 
-interface BuildingShowProps {
-    project: Project;
-    building: Building;
-}
-
-export default function BuildingShow({ project, building }: BuildingShowProps) {
+export default function BuildingShow({ project, building }: { project: Project; building: Building }) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
     const [editOpen, setEditOpen] = useState(false);
+    const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-    const bForm = useForm({
+    const form = useForm({
         code: building.code,
         name: building.name,
         usage_type: building.usage_type,
@@ -42,102 +47,104 @@ export default function BuildingShow({ project, building }: BuildingShowProps) {
         roof_area_m2: building.roof_area_m2 !== null ? String(building.roof_area_m2) : '',
         roof_azimuth_deg: building.roof_azimuth_deg !== null ? String(building.roof_azimuth_deg) : '',
         roof_tilt_deg: building.roof_tilt_deg !== null ? String(building.roof_tilt_deg) : '',
-        shading_loss_pct: String(building.shading_loss_pct ?? 0),
+        shading_loss_pct: String(building.shading_loss_pct),
         notes: building.notes ?? '',
     });
 
-    const submitEdit = (e: React.FormEvent) => {
+    const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        bForm.put(routeUrl('projects.buildings.update', [project.id, building.id]), {
+        form.put(routeUrl('projects.buildings.update', [project.id, building.id]), {
             onSuccess: () => setEditOpen(false),
         });
     };
 
-    const deleteBuilding = () => {
-        if (!window.confirm(`Archiver le bâtiment ${building.code} (${building.name}) ?`)) return;
-        router.delete(routeUrl('projects.buildings.destroy', [project.id, building.id]));
-    };
-
-    const engineeringModules = [
+    const modules = [
         {
-            title: 'Bilan énergétique',
-            desc: 'Appareils, puissances, facteurs ku/ks et profil horaire 24 h',
+            step: 'Étape 1',
+            title: 'Bilan énergétique 24 h',
+            desc: 'Appareils, puissances, tension/courant, jours/semaine, profil horaire et répartition par catégorie.',
             icon: Zap,
             href: routeUrl('projects.buildings.energy.show', [project.id, building.id]),
-            status: 'Actif',
+            tone: 'primary' as const,
         },
         {
-            title: 'Dimensionnement PV',
-            desc: 'HSP, PR détaillé, nombre de panneaux, orientation et pertes',
+            step: 'Étape 2a',
+            title: 'Dimensionnement champ PV',
+            desc: 'Performance Ratio décomposé, nombre de panneaux, contrôle surface toiture et productible.',
             icon: Sun,
-            href: routeUrl('projects.buildings.solar.show', [project.id, building.id]),
-            status: 'Actif',
+            href: `${routeUrl('projects.buildings.solar.show', [project.id, building.id])}?tab=pv`,
+            tone: 'accent' as const,
         },
         {
-            title: 'Batteries & BMS',
-            desc: 'Autonomie, DoD, tension bus, courants charge/décharge',
+            step: 'Étape 2b',
+            title: 'Parc batteries & BMS',
+            desc: 'Autonomie, DoD, architecture série/parallèle et vérification des courants BMS.',
             icon: BatteryCharging,
-            href: routeUrl('projects.buildings.solar.show', [project.id, building.id]),
-            status: 'Actif',
+            href: `${routeUrl('projects.buildings.solar.show', [project.id, building.id])}?tab=battery`,
+            tone: 'success' as const,
         },
         {
-            title: 'Onduleurs & Compatibilité',
-            desc: 'Strings, Voc à froid, MPPT à chaud, limites onduleur/BMS',
-            icon: CheckCircle2,
-            href: routeUrl('projects.buildings.solar.show', [project.id, building.id]),
-            status: 'Actif',
+            step: 'Étape 2c',
+            title: 'Régulateur de charge MPPT / PWM',
+            desc: 'Vérification Voc à froid, courant admissible, compatibilité bus batterie et pertes PWM.',
+            icon: Sliders,
+            href: `${routeUrl('projects.buildings.solar.show', [project.id, building.id])}?tab=controller`,
+            tone: 'accent' as const,
         },
         {
-            title: 'Calculs électriques IEC',
-            desc: 'Sections, ampacité, chute de tension, protections, Icc, terre, phases',
+            step: 'Étape 2d',
+            title: 'Onduleurs & Compatibilité IEC 62548',
+            desc: 'Strings Voc froid / Vmpp chaud, fenêtre MPPT, fusibles gPV et ratio DC/AC.',
+            icon: Cpu,
+            href: `${routeUrl('projects.buildings.solar.show', [project.id, building.id])}?tab=compatibility`,
+            tone: 'info' as const,
+        },
+        {
+            step: 'Étape 3',
+            title: 'Calculs électriques IEC 60364 / 60909',
+            desc: 'Sections de câbles, chutes de tension, protections, Icc, prise de terre et équilibrage L1/L2/L3.',
             icon: Cable,
             href: routeUrl('projects.buildings.electrical.show', [project.id, building.id]),
-            status: 'Actif',
+            tone: 'primary' as const,
         },
         {
-            title: 'Éditeur de schémas',
-            desc: 'Unifilaire, multifilaire, PV, commande, export SVG / PDF / DXF',
+            step: 'Étape 4',
+            title: 'Éditeur de schémas & Plans CAO',
+            desc: '10 familles de schémas IEC, vérifications électriques, import PDF/DXF et exports SVG/PNG/DXF/PDF.',
             icon: DraftingCompass,
             href: routeUrl('projects.buildings.diagrams.index', [project.id, building.id]),
-            status: 'Actif',
+            tone: 'info' as const,
         },
         {
-            title: 'Plan architectural',
-            desc: 'Murs, pièces, portes, fenêtres, prises, luminaires et tableaux',
-            icon: Home,
-            href: routeUrl('projects.buildings.diagrams.index', [project.id, building.id]),
-            status: 'Actif',
-        },
-        {
-            title: 'Simulation horaire',
-            desc: 'Production, consommation, SOC batterie, autonomie et ENS',
+            step: 'Étape 5',
+            title: 'Simulation horaire 24 h / 8 760 h',
+            desc: 'Bilan conservatif heure par heure, SOC batterie, autoconsommation, surplus et déficit (ENS).',
             icon: Activity,
             href: routeUrl('projects.buildings.simulation.show', [project.id, building.id]),
-            status: 'Actif',
+            tone: 'success' as const,
         },
     ];
 
     return (
         <AppLayout
             title={`${building.code} — ${building.name}`}
-            subtitle={`Projet ${project.reference} · ${project.client?.name ?? ''}`}
+            subtitle={`${project.reference} · ${SYSTEM_TYPE_LABELS[building.system_type] ?? building.system_type}`}
             actions={
-                <div className="flex items-center gap-2">
-                    <Link href={routeUrl('projects.show', project.id)}>
-                        <Button variant="secondary" size="sm">
-                            <ArrowLeft className="h-3.5 w-3.5" />
-                            Retour au projet
-                        </Button>
-                    </Link>
+                <div className="flex flex-wrap items-center gap-2">
                     {hasPermission(perms, 'buildings.update') && (
                         <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
-                            <Pencil className="h-3.5 w-3.5" />
-                            Modifier
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Modifier
                         </Button>
                     )}
                     {hasPermission(perms, 'buildings.delete') && (
-                        <Button variant="ghost" size="sm" onClick={deleteBuilding} className="text-rose-600">
-                            <Trash2 className="h-4 w-4" />
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label="Archiver le bâtiment"
+                            onClick={() => setConfirmDeleteOpen(true)}
+                            className="text-danger hover:bg-danger-soft"
+                        >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </Button>
                     )}
                 </div>
@@ -145,135 +152,121 @@ export default function BuildingShow({ project, building }: BuildingShowProps) {
         >
             <Head title={`${building.code} — ${building.name}`} />
 
-            <Card className="p-5">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <ProjectContextBar project={project} building={building} activeStep="overview" />
+
+            <Card className="mb-6 p-5">
+                <div className="grid gap-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
                     <div>
-                        <div className="text-xs text-slate-500">Architecture</div>
-                        <div className="mt-1 text-sm font-semibold text-slate-900 uppercase">
-                            {building.system_type.replace('_', '-')}
+                        <div className="text-muted">Architecture réseau</div>
+                        <div className="mt-1 font-mono font-semibold text-text">
+                            {PHASE_TYPE_LABELS[building.phase_type] ?? building.phase_type} · {building.nominal_voltage_v} V / {building.frequency_hz} Hz
                         </div>
                     </div>
                     <div>
-                        <div className="text-xs text-slate-500">Distribution électrique</div>
-                        <div className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
-                            {building.phase_type === 'three_phase' ? 'Triphasé' : 'Monophasé'} ·{' '}
-                            {building.nominal_voltage_v} V · {building.frequency_hz} Hz
+                        <div className="text-muted">Schéma de liaison à la terre</div>
+                        <div className="mt-1 flex items-center gap-1.5 font-mono font-semibold text-text">
+                            <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
+                            Régime {building.earthing_system}
                         </div>
                     </div>
                     <div>
-                        <div className="text-xs text-slate-500">Schéma de liaison à la terre</div>
-                        <div className="mt-1 font-mono text-sm font-semibold text-slate-900">
-                            {building.earthing_system}
+                        <div className="text-muted">Toiture / Implantation PV</div>
+                        <div className="mt-1 font-mono font-semibold text-text tabular-nums">
+                            {building.roof_area_m2 !== null ? `${formatNumber(building.roof_area_m2, 1)} m²` : 'Surface non saisie'} ·{' '}
+                            {building.roof_tilt_deg ?? '—'}° / Az. {building.roof_azimuth_deg ?? '—'}°
                         </div>
                     </div>
                     <div>
-                        <div className="text-xs text-slate-500">Géométrie toiture / ombrage</div>
-                        <div className="mt-1 text-sm font-semibold text-slate-900 tabular-nums">
-                            {building.roof_area_m2 ? `${building.roof_area_m2} m²` : 'Surface N/C'} · Tilt{' '}
-                            {building.roof_tilt_deg ?? '—'}° · Ombrage {building.shading_loss_pct}%
+                        <div className="text-muted">Pertes par ombrage déclarées</div>
+                        <div className="mt-1 font-mono font-semibold text-accent tabular-nums">
+                            {formatNumber(building.shading_loss_pct, 1)} %
                         </div>
                     </div>
                 </div>
             </Card>
 
-            <div className="mt-6">
-                <div className="mb-3 flex items-center gap-2">
-                    <Cpu className="h-4 w-4 text-amber-600" />
-                    <h2 className="text-base font-semibold text-slate-900">
-                        Modules d&apos;ingénierie du bâtiment
-                    </h2>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {engineeringModules.map((mod) => {
-                        const Icon = mod.icon;
-                        const active = Boolean(mod.href);
-                        return (
-                            <Card
-                                key={mod.title}
-                                className={`flex flex-col justify-between p-4 transition ${
-                                    active ? 'hover:border-amber-400 hover:shadow-sm' : 'opacity-75'
-                                }`}
-                            >
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                {modules.map((m) => {
+                    const Icon = m.icon;
+                    return (
+                        <Link key={m.title} href={m.href} className="group block">
+                            <Card accentTop className="flex h-full flex-col justify-between p-5 transition hover:border-primary">
                                 <div>
                                     <div className="flex items-center justify-between">
-                                        <span
-                                            className={`rounded-lg p-2 ${
-                                                active ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
-                                            }`}
-                                        >
-                                            <Icon className="h-4 w-4" />
-                                        </span>
-                                        <Badge tone={active ? 'emerald' : 'slate'}>{mod.status}</Badge>
+                                        <span className="font-mono text-xs font-semibold text-muted">{m.step}</span>
+                                        <Badge tone={m.tone}>
+                                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </Badge>
                                     </div>
-                                    <h3 className="mt-3 text-sm font-semibold text-slate-900">{mod.title}</h3>
-                                    <p className="mt-1 text-xs leading-relaxed text-slate-500">{mod.desc}</p>
+                                    <h3 className="mt-3 font-heading text-sm font-bold text-text group-hover:text-primary">
+                                        {m.title}
+                                    </h3>
+                                    <p className="mt-1 text-xs leading-relaxed text-muted">{m.desc}</p>
                                 </div>
-                                <div className="mt-4">
-                                    {mod.href ? (
-                                        <Link
-                                            href={mod.href}
-                                            className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-800"
-                                        >
-                                            Ouvrir le module
-                                            <ArrowRight className="h-3.5 w-3.5" />
-                                        </Link>
-                                    ) : (
-                                        <span className="text-[11px] font-medium text-slate-400">
-                                            Planifié ({mod.status})
-                                        </span>
-                                    )}
+                                <div className="mt-4 font-mono text-xs font-semibold text-primary">
+                                    Ouvrir le module →
                                 </div>
                             </Card>
-                        );
-                    })}
-                </div>
+                        </Link>
+                    );
+                })}
             </div>
 
-            <Modal open={editOpen} onClose={() => setEditOpen(false)} title={`Modifier ${building.code} — ${building.name}`}>
-                <form onSubmit={submitEdit} className="space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <InputField label="Code" required value={bForm.data.code} onChange={(e) => bForm.setData('code', e.target.value)} error={bForm.errors.code} />
-                        <InputField label="Nom" required value={bForm.data.name} onChange={(e) => bForm.setData('name', e.target.value)} error={bForm.errors.name} />
-                        <SelectField label="Usage" value={bForm.data.usage_type} onChange={(e) => bForm.setData('usage_type', e.target.value as Building['usage_type'])}>
+            <Modal open={editOpen} onClose={() => setEditOpen(false)} title={`Modifier ${building.code}`}>
+                <form onSubmit={submit} className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <InputField label="Code" required value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} error={form.errors.code} />
+                        <InputField label="Nom" required value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} error={form.errors.name} />
+                        <SelectField label="Usage" value={form.data.usage_type} onChange={(e) => form.setData('usage_type', e.target.value as Building['usage_type'])}>
                             <option value="residential">Résidentiel</option>
-                            <option value="commercial">Commercial / Tertiaire</option>
+                            <option value="commercial">Commercial</option>
                             <option value="industrial">Industriel</option>
-                            <option value="healthcare">Santé / Médical</option>
+                            <option value="healthcare">Santé</option>
                             <option value="agricultural">Agricole</option>
                             <option value="other">Autre</option>
                         </SelectField>
-                        <SelectField label="Architecture" value={bForm.data.system_type} onChange={(e) => bForm.setData('system_type', e.target.value as Building['system_type'])}>
+                        <SelectField label="Système" value={form.data.system_type} onChange={(e) => form.setData('system_type', e.target.value as Building['system_type'])}>
                             <option value="hybrid">Hybride</option>
-                            <option value="off_grid">Hors-réseau</option>
-                            <option value="on_grid">Raccordé réseau</option>
-                            <option value="backup">Secours / Backup</option>
+                            <option value="off_grid">Autonome</option>
+                            <option value="on_grid">On-grid</option>
+                            <option value="backup">Backup</option>
                         </SelectField>
-                        <SelectField label="Phases" value={bForm.data.phase_type} onChange={(e) => bForm.setData('phase_type', e.target.value as Building['phase_type'])}>
+                        <SelectField label="Phase" value={form.data.phase_type} onChange={(e) => form.setData('phase_type', e.target.value as Building['phase_type'])}>
                             <option value="single_phase">Monophasé</option>
                             <option value="three_phase">Triphasé</option>
                         </SelectField>
-                        <InputField label="Tension nominale (V)" type="number" required value={bForm.data.nominal_voltage_v} onChange={(e) => bForm.setData('nominal_voltage_v', e.target.value)} />
-                        <SelectField label="Fréquence" value={bForm.data.frequency_hz} onChange={(e) => bForm.setData('frequency_hz', e.target.value)}>
+                        <InputField label="Tension nominale" unit="V" type="number" value={form.data.nominal_voltage_v} onChange={(e) => form.setData('nominal_voltage_v', e.target.value)} error={form.errors.nominal_voltage_v} />
+                        <SelectField label="Fréquence" value={form.data.frequency_hz} onChange={(e) => form.setData('frequency_hz', e.target.value)}>
                             <option value="50">50 Hz</option>
                             <option value="60">60 Hz</option>
                         </SelectField>
-                        <SelectField label="Régime neutre" value={bForm.data.earthing_system} onChange={(e) => bForm.setData('earthing_system', e.target.value as Building['earthing_system'])}>
+                        <SelectField label="Régime neutre" value={form.data.earthing_system} onChange={(e) => form.setData('earthing_system', e.target.value as Building['earthing_system'])}>
                             <option value="TT">TT</option>
                             <option value="TN-S">TN-S</option>
                             <option value="TN-C-S">TN-C-S</option>
                             <option value="IT">IT</option>
                         </SelectField>
-                        <InputField label="Surface toiture (m²)" type="number" step="0.5" value={bForm.data.roof_area_m2} onChange={(e) => bForm.setData('roof_area_m2', e.target.value)} />
-                        <InputField label="Inclinaison / Tilt (°)" type="number" step="1" value={bForm.data.roof_tilt_deg} onChange={(e) => bForm.setData('roof_tilt_deg', e.target.value)} />
-                        <InputField label="Azimut (°)" type="number" step="1" value={bForm.data.roof_azimuth_deg} onChange={(e) => bForm.setData('roof_azimuth_deg', e.target.value)} />
-                        <InputField label="Pertes ombrage (%)" type="number" step="0.5" value={bForm.data.shading_loss_pct} onChange={(e) => bForm.setData('shading_loss_pct', e.target.value)} />
+                        <InputField label="Surface toiture" unit="m²" type="number" step="0.1" value={form.data.roof_area_m2} onChange={(e) => form.setData('roof_area_m2', e.target.value)} error={form.errors.roof_area_m2} />
+                        <InputField label="Inclinaison" unit="°" type="number" value={form.data.roof_tilt_deg} onChange={(e) => form.setData('roof_tilt_deg', e.target.value)} error={form.errors.roof_tilt_deg} />
+                        <InputField label="Azimut" unit="°" type="number" value={form.data.roof_azimuth_deg} onChange={(e) => form.setData('roof_azimuth_deg', e.target.value)} error={form.errors.roof_azimuth_deg} />
+                        <InputField label="Pertes ombrage" unit="%" type="number" step="0.5" value={form.data.shading_loss_pct} onChange={(e) => form.setData('shading_loss_pct', e.target.value)} error={form.errors.shading_loss_pct} />
                     </div>
-                    <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+                    <TextareaField label="Notes" rows={2} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} error={form.errors.notes} />
+                    <div className="flex justify-end gap-2 border-t border-border pt-4">
                         <Button type="button" variant="secondary" onClick={() => setEditOpen(false)}>Annuler</Button>
-                        <Button type="submit" disabled={bForm.processing}>Mettre à jour</Button>
+                        <Button type="submit" loading={form.processing}>Enregistrer</Button>
                     </div>
                 </form>
             </Modal>
+
+            <ConfirmDialog
+                open={confirmDeleteOpen}
+                onClose={() => setConfirmDeleteOpen(false)}
+                onConfirm={() => router.delete(routeUrl('projects.buildings.destroy', [project.id, building.id]))}
+                title="Archiver le bâtiment"
+                message={`Confirmez-vous l'archivage du bâtiment « ${building.code} — ${building.name} » ?`}
+                confirmLabel="Archiver"
+            />
         </AppLayout>
     );
 }

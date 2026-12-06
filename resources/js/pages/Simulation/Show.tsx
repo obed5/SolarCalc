@@ -1,5 +1,5 @@
 import React from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Activity, ArrowLeft, Play } from 'lucide-react';
 import {
     Bar,
@@ -15,9 +15,20 @@ import {
 } from 'recharts';
 import AppLayout from '@/layouts/AppLayout';
 import IssuePanel from '@/components/domain/IssuePanel';
-import { Button, Card, InputField, SelectField } from '@/components/ui/Primitives';
-import type { Building, CalculationRun, Project } from '@/types';
-import { routeUrl } from '@/lib/ziggy';
+import { ProjectContextBar } from '@/components/domain/ProjectContextBar';
+import {
+    AlertBanner,
+    Button,
+    Card,
+    CheckboxField,
+    EmptyState,
+    InputField,
+    KpiCard,
+    SelectField,
+} from '@/components/ui/Primitives';
+import { formatNumber, formatUnit } from '@/lib/format';
+import type { Building, CalculationRun, Project, SharedPageProps } from '@/types';
+import { hasPermission, routeUrl } from '@/lib/ziggy';
 
 interface SimulationShowProps {
     project: Project;
@@ -36,6 +47,9 @@ export default function SimulationShow({
     batteryRun,
     simulationRun,
 }: SimulationShowProps) {
+    const { auth } = usePage<SharedPageProps>().props;
+    const perms = auth.user?.permissions;
+
     const form = useForm({
         horizon: '24h' as '24h' | '8760h',
         initial_soc_pct: '70',
@@ -46,12 +60,21 @@ export default function SimulationShow({
     const series24h = (Array.isArray(out.hourly_series_24h) ? out.hourly_series_24h : []) as Array<Record<string, unknown>>;
     const monthly = (Array.isArray(out.monthly_summary) ? out.monthly_summary : []) as Array<Record<string, unknown>>;
 
+    const missingPrereqs: string[] = [];
+    if (!energyRun) missingPrereqs.push('Bilan énergétique');
+    if (!pvRun) missingPrereqs.push('Dimensionnement PV');
+    if (!batteryRun && building.system_type !== 'on_grid') missingPrereqs.push('Parc batterie');
+
+    const canRun = hasPermission(perms, 'studies.run');
+
     return (
         <AppLayout
             title={`Simulation énergétique horaire — ${building.code}`}
-            subtitle={`${building.name} · PV : ${pvRun?.outputs_json?.installed_pv_kwp ?? '—'} kWc · Batterie : ${
-                batteryRun?.outputs_json?.installed_energy_kwh ?? '—'
-            } kWh · Charge : ${energyRun?.outputs_json?.daily_energy_kwh ?? '—'} kWh/j`}
+            subtitle={`${building.name} · PV : ${formatUnit(pvRun?.outputs_json?.installed_pv_kwp as number | undefined, 'kWc', 2)} · Batterie : ${formatUnit(
+                batteryRun?.outputs_json?.installed_energy_kwh as number | undefined,
+                'kWh',
+                2
+            )} · Charge : ${formatUnit(energyRun?.outputs_json?.daily_energy_kwh as number | undefined, 'kWh/j', 2)}`}
             actions={
                 <Link href={routeUrl('projects.buildings.show', [project.id, building.id])}>
                     <Button variant="secondary" size="sm">
@@ -63,13 +86,21 @@ export default function SimulationShow({
         >
             <Head title={`Simulation horaire — ${building.code}`} />
 
+            <ProjectContextBar project={project} building={building} activeStep="simulation" />
+
+            {missingPrereqs.length > 0 && (
+                <AlertBanner tone="warning" title="Prérequis manquants pour une simulation complète" className="mb-5">
+                    Veuillez d&apos;abord exécuter : <strong>{missingPrereqs.join(', ')}</strong>. Les résultats de simulation reposent sur ces bilans validés.
+                </AlertBanner>
+            )}
+
             <Card className="mb-6 p-4">
                 <form
                     onSubmit={(e) => {
                         e.preventDefault();
                         form.post(routeUrl('projects.buildings.simulation.run', [project.id, building.id]));
                     }}
-                    className="grid items-end gap-4 sm:grid-cols-4"
+                    className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4"
                 >
                     <SelectField
                         label="Horizon de simulation"
@@ -86,94 +117,89 @@ export default function SimulationShow({
                         max={100}
                         value={form.data.initial_soc_pct}
                         onChange={(e) => form.setData('initial_soc_pct', e.target.value)}
+                        error={form.errors.initial_soc_pct}
                     />
-                    <label className="flex items-center gap-2 pb-2 text-xs font-medium text-slate-700">
-                        <input
-                            type="checkbox"
+                    <div className="pb-1">
+                        <CheckboxField
+                            label="Appoint réseau / groupe électrogène"
                             checked={form.data.has_grid_or_gen_backup}
                             onChange={(e) => form.setData('has_grid_or_gen_backup', e.target.checked)}
-                            className="rounded border-slate-300 text-amber-600"
                         />
-                        Appoint réseau / groupe électrogène disponible
-                    </label>
-                    <Button type="submit" variant="accent" disabled={form.processing}>
-                        <Play className="h-4 w-4" />
-                        Lancer la simulation
-                    </Button>
+                    </div>
+                    {canRun ? (
+                        <Button type="submit" variant="accent" loading={form.processing}>
+                            <Play className="h-4 w-4" />
+                            Lancer la simulation
+                        </Button>
+                    ) : (
+                        <div className="text-xs text-muted">Lecture seule</div>
+                    )}
                 </form>
             </Card>
 
-            {simulationRun && Object.keys(out).length > 0 && (
+            {simulationRun && Object.keys(out).length > 0 ? (
                 <>
                     <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-                        <Card className="p-4">
-                            <div className="text-xs text-slate-500">Production PV</div>
-                            <div className="mt-1 text-lg font-bold text-amber-700 tabular-nums">
-                                {String(out.total_pv_kwh ?? 0)} kWh
-                            </div>
-                        </Card>
-                        <Card className="p-4">
-                            <div className="text-xs text-slate-500">Consommation totale</div>
-                            <div className="mt-1 text-lg font-bold text-slate-900 tabular-nums">
-                                {String(out.total_load_kwh ?? 0)} kWh
-                            </div>
-                        </Card>
-                        <Card className="p-4">
-                            <div className="text-xs text-slate-500">Taux d&apos;autonomie</div>
-                            <div className="mt-1 text-lg font-bold text-emerald-700 tabular-nums">
-                                {String(out.autonomy_rate_pct ?? 0)} %
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                                Autoconso : {String(out.self_consumption_pct ?? 0)} %
-                            </div>
-                        </Card>
-                        <Card className="p-4">
-                            <div className="text-xs text-slate-500">SOC min observé</div>
-                            <div className="mt-1 text-lg font-bold text-sky-700 tabular-nums">
-                                {String(out.min_soc_observed_pct ?? 0)} %
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                                Cycles éq. : {String(out.equivalent_cycles ?? 0)}
-                            </div>
-                        </Card>
-                        <Card className="p-4">
-                            <div className="text-xs text-slate-500">ENS (Énergie non satisfaite)</div>
-                            <div className="mt-1 text-lg font-bold text-rose-700 tabular-nums">
-                                {String(out.ens_kwh ?? 0)} kWh
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                                {String(out.deficit_hours ?? 0)} h déficit · Appoint {String(out.backup_kwh ?? 0)} kWh
-                            </div>
-                        </Card>
-                        <Card className="p-4">
-                            <div className="text-xs text-slate-500">Autonomie effective</div>
-                            <div className="mt-1 text-lg font-bold text-slate-900 tabular-nums">
-                                {String(out.effective_autonomy_hours ?? 0)} h
-                            </div>
-                            <div className="text-[11px] text-slate-400">
-                                Résidu bilan : {String(out.energy_balance_residual_wh ?? 0)} Wh
-                            </div>
-                        </Card>
+                        <KpiCard
+                            label="Production PV"
+                            value={formatNumber(out.total_pv_kwh as number, 1)}
+                            unit="kWh"
+                            tone="accent"
+                        />
+                        <KpiCard
+                            label="Consommation totale"
+                            value={formatNumber(out.total_load_kwh as number, 1)}
+                            unit="kWh"
+                            tone="primary"
+                        />
+                        <KpiCard
+                            label="Taux d'autonomie"
+                            value={formatNumber(out.autonomy_rate_pct as number, 1)}
+                            unit="%"
+                            sublabel={`Autoconso : ${formatNumber(out.self_consumption_pct as number, 1)} %`}
+                            tone="success"
+                        />
+                        <KpiCard
+                            label="SOC min observé"
+                            value={formatNumber(out.min_soc_observed_pct as number, 1)}
+                            unit="%"
+                            sublabel={`Cycles éq. : ${formatNumber(out.equivalent_cycles as number, 1)}`}
+                            tone="info"
+                        />
+                        <KpiCard
+                            label="ENS (Non satisfaite)"
+                            value={formatNumber(out.ens_kwh as number, 2)}
+                            unit="kWh"
+                            sublabel={`${formatNumber(out.deficit_hours as number, 0)} h déficit · Appoint ${formatUnit(out.backup_kwh as number, 'kWh', 1)}`}
+                            tone="danger"
+                        />
+                        <KpiCard
+                            label="Autonomie effective"
+                            value={formatNumber(out.effective_autonomy_hours as number, 1)}
+                            unit="h"
+                            sublabel={`Résidu : ${formatUnit(out.energy_balance_residual_wh as number, 'Wh', 2)}`}
+                            tone="neutral"
+                        />
                     </div>
 
                     {series24h.length > 0 && (
-                        <Card className="mb-6 p-5">
-                            <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                                <Activity className="h-4 w-4 text-amber-500" />
+                        <Card className="mb-6 p-5" accentTop>
+                            <h3 className="mb-4 flex items-center gap-2 font-heading text-sm font-semibold text-text">
+                                <Activity className="h-4 w-4 text-accent" aria-hidden="true" />
                                 Profil horaire 24 h : Production PV, Consommation & État de Charge Batterie (SOC %)
                             </h3>
                             <div className="h-72 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <ComposedChart data={series24h}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                        <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
-                                        <YAxis yAxisId="power" tick={{ fontSize: 11 }} unit=" W" />
-                                        <YAxis yAxisId="soc" orientation="right" domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#D6D3C8" />
+                                        <XAxis dataKey="hour" tick={{ fontSize: 11, fill: '#57534E' }} />
+                                        <YAxis yAxisId="power" tick={{ fontSize: 11, fill: '#57534E' }} unit=" W" />
+                                        <YAxis yAxisId="soc" orientation="right" domain={[0, 100]} tick={{ fontSize: 11, fill: '#18794E' }} unit="%" />
                                         <Tooltip />
                                         <Legend />
-                                        <Bar yAxisId="power" dataKey="pv_w" name="Production PV (W)" fill="#f59e0b" />
-                                        <Bar yAxisId="power" dataKey="load_w" name="Consommation (W)" fill="#0284c7" />
-                                        <Line yAxisId="soc" type="monotone" dataKey="soc_pct" name="SOC Batterie (%)" stroke="#10b981" strokeWidth={2.5} dot={false} />
+                                        <Bar yAxisId="power" dataKey="pv_w" name="Production PV (W)" fill="#C4680E" />
+                                        <Bar yAxisId="power" dataKey="load_w" name="Consommation (W)" fill="#0D5C75" />
+                                        <Line yAxisId="soc" type="monotone" dataKey="soc_pct" name="SOC Batterie (%)" stroke="#18794E" strokeWidth={2.5} dot={false} />
                                     </ComposedChart>
                                 </ResponsiveContainer>
                             </div>
@@ -182,26 +208,34 @@ export default function SimulationShow({
 
                     {monthly.length > 0 && (
                         <Card className="mb-6 p-5">
-                            <h3 className="mb-4 text-sm font-semibold text-slate-900">
+                            <h3 className="mb-4 font-heading text-sm font-semibold text-text">
                                 Synthèse mensuelle sur 8 760 h (kWh)
                             </h3>
                             <div className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={monthly}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                        <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                                        <YAxis tick={{ fontSize: 11 }} unit=" kWh" />
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#D6D3C8" />
+                                        <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#57534E' }} />
+                                        <YAxis tick={{ fontSize: 11, fill: '#57534E' }} unit=" kWh" />
                                         <Tooltip />
                                         <Legend />
-                                        <Bar dataKey="pv_kwh" name="PV (kWh)" fill="#f59e0b" />
-                                        <Bar dataKey="load_kwh" name="Charge (kWh)" fill="#0284c7" />
-                                        <Bar dataKey="ens_kwh" name="ENS (kWh)" fill="#e11d48" />
+                                        <Bar dataKey="pv_kwh" name="PV (kWh)" fill="#C4680E" />
+                                        <Bar dataKey="load_kwh" name="Charge (kWh)" fill="#0D5C75" />
+                                        <Bar dataKey="ens_kwh" name="ENS (kWh)" fill="#B91C1C" />
                                     </BarChart>
                                 </ResponsiveContainer>
                             </div>
                         </Card>
                     )}
                 </>
+            ) : (
+                <div className="mb-6">
+                    <EmptyState
+                        icon={Activity}
+                        title="Aucune simulation exécutée"
+                        description="Choisissez un horizon (24 h ou 8 760 h) et lancez la simulation énergétique pour évaluer l'autonomie, l'ENS et l'état de charge batterie."
+                    />
+                </div>
             )}
 
             <IssuePanel run={simulationRun} />

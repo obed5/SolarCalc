@@ -20,29 +20,29 @@ export default function Register() {
     return (
         <>
             <Head title="Créer une organisation" />
-            <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
-                <Card className="w-full max-w-md p-8">
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-slate-950">
-                            <Sun className="h-5 w-5" />
+            <div className="bg-tech-grid flex min-h-screen items-center justify-center p-6">
+                <Card accentTop className="w-full max-w-md p-8">
+                    <div className="mb-5 flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded bg-accent text-white">
+                            <Sun className="h-5 w-5" aria-hidden="true" />
                         </div>
                         <div>
-                            <h1 className="text-lg font-bold text-slate-900">Créer une organisation</h1>
-                            <p className="text-xs text-slate-500">Espace isolé pour votre bureau d&apos;études SolarCalc</p>
+                            <h1 className="font-heading text-lg font-bold text-text">Créer un espace SolarCalc</h1>
+                            <p className="text-xs text-muted">Espace personnel ou bureau d&apos;études isolé</p>
                         </div>
                     </div>
 
-                    <form onSubmit={submit} className="mt-6 space-y-4">
+                    <form onSubmit={submit} className="space-y-4">
                         <InputField
                             label="Nom de l'organisation / bureau d'études"
                             required
                             value={data.organization_name}
                             onChange={(e) => setData('organization_name', e.target.value)}
                             error={errors.organization_name}
-                            placeholder="Ex. Helios Énergie Ingénierie"
+                            placeholder="Atelier Énergie Kinshasa"
                         />
                         <InputField
-                            label="Nom complet de l'administrateur"
+                            label="Nom complet"
                             required
                             value={data.name}
                             onChange={(e) => setData('name', e.target.value)}
@@ -60,6 +60,7 @@ export default function Register() {
                             label="Mot de passe"
                             type="password"
                             required
+                            hint="Minimum 8 caractères."
                             value={data.password}
                             onChange={(e) => setData('password', e.target.value)}
                             error={errors.password}
@@ -72,15 +73,14 @@ export default function Register() {
                             onChange={(e) => setData('password_confirmation', e.target.value)}
                             error={errors.password_confirmation}
                         />
-
-                        <Button type="submit" disabled={processing} size="lg" className="w-full">
-                            {processing ? 'Création...' : 'Créer mon espace'}
+                        <Button type="submit" loading={processing} size="lg" className="w-full">
+                            Créer mon espace
                         </Button>
                     </form>
 
-                    <p className="mt-5 text-center text-xs text-slate-600">
+                    <p className="mt-5 text-center text-xs text-muted">
                         Déjà inscrit ?{' '}
-                        <Link href="/login" className="font-semibold text-amber-700 hover:underline">
+                        <Link href="/login" className="font-semibold text-primary hover:underline">
                             Se connecter
                         </Link>
                     </p>
