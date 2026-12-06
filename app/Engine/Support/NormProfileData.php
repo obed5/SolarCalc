@@ -25,6 +25,9 @@ final readonly class NormProfileData
         public float $phaseImbalanceWarnPct = 15.0,
         public float $dcAcRatioMin = 0.80,
         public float $dcAcRatioMax = 1.35,
+        public string $editionVersion = '2024',
+        public string $applicabilityScope = 'Installations BT ≤ 1 000 V AC / ≤ 1 500 V DC et systèmes PV IEC 62548.',
+        public string $limitsNotes = 'Ne remplace pas une étude HTA, ATEX, sélectivité dynamique constructeur ni une mesure terrain.',
     ) {}
 
     /** @return array<string, mixed> */
@@ -33,7 +36,10 @@ final readonly class NormProfileData
         return [
             'code' => $this->code,
             'name' => $this->name,
+            'edition_version' => $this->editionVersion,
             'standard_reference' => $this->standardReference,
+            'applicability_scope' => $this->applicabilityScope,
+            'limits_notes' => $this->limitsNotes,
             'nominal_voltage_mono_v' => $this->nominalVoltageMonoV,
             'nominal_voltage_tri_v' => $this->nominalVoltageTriV,
             'frequency_hz' => $this->frequencyHz,

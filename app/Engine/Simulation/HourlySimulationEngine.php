@@ -321,6 +321,17 @@ final class HourlySimulationEngine
             missingData: $issues->missingData(),
             warnings: $issues->warnings(),
             errors: $issues->errors(),
+            formulas: [
+                [
+                    'code' => 'SIM_ENERGY_BALANCE',
+                    'name' => 'Bilan de conservation d\'énergie horaire',
+                    'expression' => 'E_PV + E_secours + ENS − E_charge − E_surplus − Pertes_bat − ΔSOC = 0',
+                    'variables' => 'Pas horaire 1 h sur 24 h ou 8 760 h ; η_charge = η_décharge = √η_RT',
+                    'validity_conditions' => 'Profil de charge horaire 24 h et courbe d\'irradiance normalisée calée sur HSP.',
+                    'limits' => 'Irradiance synthétique (hors séries TMY réelles avec passages nuageux aléatoires).',
+                    'standard_ref' => 'IEC 61724-1',
+                ],
+            ],
         );
     }
 

@@ -7,6 +7,7 @@ namespace Tests\Unit\Engine;
 use App\Engine\Energy\DTO\ApplianceInput;
 use App\Engine\Energy\DTO\EnergyBalanceInput;
 use App\Engine\Energy\EnergyBalanceEngine;
+use App\Engine\Support\EngineVersion;
 use PHPUnit\Framework\TestCase;
 
 class EnergyBalanceEngineTest extends TestCase
@@ -71,6 +72,32 @@ class EnergyBalanceEngineTest extends TestCase
         $this->assertEqualsWithDelta(3.2, $result->outputs['daily_energy_kwh'], 0.001);
         // Sum of 24h profile must equal daily_energy_wh
         $this->assertEqualsWithDelta(3200.0, array_sum($result->outputs['hourly_profile_w']), 0.5);
-        $this->assertSame('1.0.0', $result->engineVersion);
+        $this->assertSame(EngineVersion::CURRENT, $result->engineVersion);
+        $this->assertCount(2, $result->outputs['category_breakdown']);
+        $this->assertNotEmpty($result->formulas);
+    }
+
+    public function test_it_weights_weekly_usage_days_and_computes_nominal_current(): void
+    {
+        $engine = new EnergyBalanceEngine();
+        $result = $engine->calculate(new EnergyBalanceInput([
+            new ApplianceInput(
+                name: 'Poste bureautique',
+                category: 'it_office',
+                loadType: 'AC',
+                ratedPowerW: 460.0,
+                powerFactor: 1.0,
+                startupFactor: 1.0,
+                quantity: 1,
+                dailyHours: 7.0,
+                voltageV: 230.0,
+                usageDaysPerWeek: 5,
+            ),
+        ]));
+
+        // Active day = 460 * 7 = 3220 Wh ; Weekly avg = 3220 * 5/7 = 2300 Wh
+        $this->assertEqualsWithDelta(3220.0, $result->outputs['active_day_energy_wh'], 0.01);
+        $this->assertEqualsWithDelta(2300.0, $result->outputs['daily_energy_wh'], 0.01);
+        $this->assertEqualsWithDelta(2.0, $result->outputs['breakdown'][0]['nominal_current_a'], 0.01);
     }
 }

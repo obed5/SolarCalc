@@ -31,6 +31,7 @@ final class EnergyBalanceEngine
                 missingData: $issues->missingData(),
                 warnings: $issues->warnings(),
                 errors: $issues->errors(),
+                formulas: $this->formulas(),
             );
         }
 
@@ -38,13 +39,16 @@ final class EnergyBalanceEngine
         $totalActiveDemandW = 0.0;
         $totalApparentDemandVa = 0.0;
         $maxStartupSurgeDeltaW = 0.0;
-        $dailyEnergyWh = 0.0;
+        $activeDayEnergyWh = 0.0;
+        $weightedDailyEnergyWh = 0.0;
         $dailyAcWh = 0.0;
         $dailyDcWh = 0.0;
         $criticalDailyWh = 0.0;
         $hourlyPowerW = array_fill(0, 24, 0.0);
         $breakdown = [];
+        $categoryTotals = [];
         $usedDefaultProfileCount = 0;
+        $hasPartialWeekLoads = false;
 
         foreach ($input->appliances as $app) {
             if ($app->ratedPowerW <= 0 || $app->quantity <= 0) {
@@ -70,45 +74,74 @@ final class EnergyBalanceEngine
                 continue;
             }
 
+            $daysPerWeek = max(1, min(7, $app->usageDaysPerWeek));
+            if ($daysPerWeek < 7) {
+                $hasPartialWeekLoads = true;
+            }
+            $weekFactor = $daysPerWeek / 7.0;
+
             $installedW = $app->ratedPowerW * $app->quantity;
             $activeDemandW = $installedW * $app->utilizationFactor * $app->simultaneityFactor;
             $apparentVa = $activeDemandW / $pf;
             $surgeDeltaW = $app->ratedPowerW * max(0.0, $app->startupFactor - 1.0);
-            $energyWh = $installedW * $app->dailyHours * $app->utilizationFactor;
+            $activeDayWh = $installedW * $app->dailyHours * $app->utilizationFactor;
+            $avgDailyWh = $activeDayWh * $weekFactor;
+
+            $nominalCurrentA = $app->nominalCurrentA;
+            if ($nominalCurrentA === null && $app->voltageV !== null && $app->voltageV > 0) {
+                $nominalCurrentA = $app->ratedPowerW / ($app->voltageV * $pf);
+            }
 
             $totalInstalledW += $installedW;
             $totalActiveDemandW += $activeDemandW;
             $totalApparentDemandVa += $apparentVa;
             $maxStartupSurgeDeltaW = max($maxStartupSurgeDeltaW, $surgeDeltaW);
-            $dailyEnergyWh += $energyWh;
+            $activeDayEnergyWh += $activeDayWh;
+            $weightedDailyEnergyWh += $avgDailyWh;
 
             if ($app->loadType === 'DC') {
-                $dailyDcWh += $energyWh;
+                $dailyDcWh += $avgDailyWh;
             } else {
-                $dailyAcWh += $energyWh;
+                $dailyAcWh += $avgDailyWh;
             }
             if ($app->priority === 'critical') {
-                $criticalDailyWh += $energyWh;
+                $criticalDailyWh += $avgDailyWh;
             }
 
-            // Build 24h hourly energy distribution so sum(hourlyPowerW[0..23]) == energyWh
+            // Build 24h hourly distribution preserving sum(hourlyPowerW[0..23]) == weightedDailyEnergyWh
             $weights = $this->resolveHourlyWeights($app->hourlyProfile, $app->dailyHours, $usedDefaultProfileCount);
             $weightSum = array_sum($weights);
-            if ($weightSum > 0 && $energyWh > 0) {
+            if ($weightSum > 0 && $avgDailyWh > 0) {
                 for ($h = 0; $h < 24; $h++) {
-                    $hourlyPowerW[$h] += $energyWh * ($weights[$h] / $weightSum);
+                    $hourlyPowerW[$h] += $avgDailyWh * ($weights[$h] / $weightSum);
                 }
             }
+
+            if (! isset($categoryTotals[$app->category])) {
+                $categoryTotals[$app->category] = [
+                    'category' => $app->category,
+                    'installed_w' => 0.0,
+                    'daily_wh' => 0.0,
+                    'count' => 0,
+                ];
+            }
+            $categoryTotals[$app->category]['installed_w'] += $installedW;
+            $categoryTotals[$app->category]['daily_wh'] += $avgDailyWh;
+            $categoryTotals[$app->category]['count'] += $app->quantity;
 
             $breakdown[] = [
                 'name' => $app->name,
                 'category' => $app->category,
                 'load_type' => $app->loadType,
                 'priority' => $app->priority,
+                'voltage_v' => $app->voltageV,
+                'nominal_current_a' => $nominalCurrentA !== null ? round($nominalCurrentA, 2) : null,
+                'usage_days_per_week' => $daysPerWeek,
                 'installed_w' => round($installedW, 2),
                 'active_demand_w' => round($activeDemandW, 2),
                 'apparent_va' => round($apparentVa, 2),
-                'daily_wh' => round($energyWh, 2),
+                'active_day_wh' => round($activeDayWh, 2),
+                'daily_wh' => round($avgDailyWh, 2),
             ];
         }
 
@@ -116,6 +149,12 @@ final class EnergyBalanceEngine
             $issues->addAssumption(
                 'UNIFORM_HOURLY_PROFILE',
                 "{$usedDefaultProfileCount} appareil(s) sans profil horaire détaillé : répartition uniforme sur 24h appliquée pour la courbe de charge."
+            );
+        }
+        if ($hasPartialWeekLoads) {
+            $issues->addAssumption(
+                'WEEKLY_WEIGHTED_ENERGY',
+                'Des appareils fonctionnent moins de 7 j/semaine : l\'énergie quotidienne moyenne (base annuelle) est pondérée par jours/7 tandis que l\'énergie jour actif est conservée séparément.'
             );
         }
 
@@ -134,8 +173,8 @@ final class EnergyBalanceEngine
             }
         }
 
-        $monthlyKwh = ($dailyEnergyWh * 30.4375) / 1000.0;
-        $annualKwh = ($dailyEnergyWh * 365.0) / 1000.0;
+        $monthlyKwh = ($weightedDailyEnergyWh * 30.4375) / 1000.0;
+        $annualKwh = ($weightedDailyEnergyWh * 365.0) / 1000.0;
 
         if ($weightedCosPhi < 0.80) {
             $issues->addWarning(
@@ -149,6 +188,18 @@ final class EnergyBalanceEngine
             'Consommation mensuelle calculée sur 30,4375 jours/mois (365,25/12) et annuelle sur 365 jours/an.'
         );
 
+        $categoryBreakdown = array_values(array_map(
+            static fn (array $row): array => [
+                'category' => $row['category'],
+                'count' => $row['count'],
+                'installed_w' => round($row['installed_w'], 1),
+                'daily_wh' => round($row['daily_wh'], 1),
+                'share_pct' => $weightedDailyEnergyWh > 0 ? round(($row['daily_wh'] / $weightedDailyEnergyWh) * 100.0, 1) : 0.0,
+            ],
+            $categoryTotals
+        ));
+        usort($categoryBreakdown, static fn ($a, $b): int => $b['daily_wh'] <=> $a['daily_wh']);
+
         $hourlyRounded = array_map(static fn (float $v): float => round($v, 2), $hourlyPowerW);
 
         $outputs = [
@@ -157,8 +208,9 @@ final class EnergyBalanceEngine
             'apparent_demand_power_va' => round($effectiveApparentVa, 2),
             'peak_startup_power_w' => round($peakPowerW, 2),
             'weighted_power_factor' => round($weightedCosPhi, 3),
-            'daily_energy_wh' => round($dailyEnergyWh, 2),
-            'daily_energy_kwh' => round($dailyEnergyWh / 1000.0, 3),
+            'active_day_energy_wh' => round($activeDayEnergyWh, 2),
+            'daily_energy_wh' => round($weightedDailyEnergyWh, 2),
+            'daily_energy_kwh' => round($weightedDailyEnergyWh / 1000.0, 3),
             'monthly_energy_kwh' => round($monthlyKwh, 2),
             'annual_energy_kwh' => round($annualKwh, 2),
             'daily_ac_wh' => round($dailyAcWh, 2),
@@ -166,8 +218,9 @@ final class EnergyBalanceEngine
             'critical_daily_wh' => round($criticalDailyWh, 2),
             'day_energy_wh' => round($dayWh, 2),
             'night_energy_wh' => round($nightWh, 2),
-            'night_share_pct' => $dailyEnergyWh > 0 ? round(($nightWh / $dailyEnergyWh) * 100.0, 2) : 0.0,
+            'night_share_pct' => $weightedDailyEnergyWh > 0 ? round(($nightWh / $weightedDailyEnergyWh) * 100.0, 2) : 0.0,
             'hourly_profile_w' => $hourlyRounded,
+            'category_breakdown' => $categoryBreakdown,
             'breakdown' => $breakdown,
         ];
 
@@ -193,6 +246,7 @@ final class EnergyBalanceEngine
             missingData: $issues->missingData(),
             warnings: $issues->warnings(),
             errors: $issues->errors(),
+            formulas: $this->formulas(),
         );
     }
 
@@ -230,6 +284,31 @@ final class EnergyBalanceEngine
             'monthly_energy_kwh' => 'kWh/mois',
             'annual_energy_kwh' => 'kWh/an',
             'hourly_profile_w' => 'W (pas 1h)',
+        ];
+    }
+
+    /** @return array<int, array<string, string>> */
+    private function formulas(): array
+    {
+        return [
+            [
+                'code' => 'ENERGY_DEMAND_POWER',
+                'name' => 'Puissance active simultanée & apparente',
+                'expression' => 'P_appelée = ks_global × Σ(P_i · N_i · ku_i · ks_i) ; S = Σ(P_appelée,i / cos φ_i)',
+                'variables' => 'P_i [W], N_i (qté), ku_i (utilisation), ks_i (simultanéité), cos φ_i [-]',
+                'validity_conditions' => '0 < ku, ks, cos φ ≤ 1.',
+                'limits' => 'La pointe de démarrage suppose un démarrage non simultané du plus gros moteur.',
+                'standard_ref' => 'IEC 60364-3',
+            ],
+            [
+                'code' => 'ENERGY_DAILY_ANNUAL',
+                'name' => 'Énergie quotidienne moyenne & annuelle',
+                'expression' => 'E_j = Σ(P_i · N_i · t_i · ku_i · (j_sem,i / 7)) ; E_an = E_j × 365 / 1000',
+                'variables' => 't_i [h/j], j_sem,i [1..7 j/sem], E_j [Wh/j], E_an [kWh/an]',
+                'validity_conditions' => 'Profil hebdomadaire moyen stationnaire.',
+                'limits' => 'Ne modélise pas les variations saisonnières de climatisation/chauffage.',
+                'standard_ref' => 'IEC 62548-1',
+            ],
         ];
     }
 }

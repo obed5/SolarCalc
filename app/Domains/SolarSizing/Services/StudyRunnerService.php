@@ -25,6 +25,11 @@ class StudyRunnerService
         $profile = $building->project?->normProfile
             ?? NormProfile::where('is_system', true)->first();
 
+        return $this->toNormProfileData($profile);
+    }
+
+    public function toNormProfileData(?NormProfile $profile): NormProfileData
+    {
         if (! $profile) {
             return new NormProfileData();
         }
@@ -50,6 +55,9 @@ class StudyRunnerService
             phaseImbalanceWarnPct: (float) ($rules['phase_imbalance_warn_pct'] ?? 15.0),
             dcAcRatioMin: (float) ($rules['dc_ac_ratio_min'] ?? 0.80),
             dcAcRatioMax: (float) ($rules['dc_ac_ratio_max'] ?? 1.35),
+            editionVersion: (string) ($profile->edition_version ?: '2024'),
+            applicabilityScope: (string) ($profile->applicability_scope ?: 'Installations BT ≤ 1 000 V AC / ≤ 1 500 V DC et systèmes PV IEC 62548.'),
+            limitsNotes: (string) ($profile->limits_notes ?: 'Ne remplace pas une étude HTA, ATEX, sélectivité dynamique constructeur ni une mesure terrain.'),
         );
     }
 
@@ -91,6 +99,7 @@ class StudyRunnerService
                 'status' => $result->status,
                 'inputs_json' => $result->inputs,
                 'units_json' => $result->units,
+                'formulas_json' => $result->formulas,
                 'assumptions_json' => $result->assumptions,
                 'missing_data_json' => $result->missingData,
                 'warnings_json' => $result->warnings,

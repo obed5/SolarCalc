@@ -85,6 +85,26 @@ final class ElectricalCalculationEngine
             missingData: $issues->missingData(),
             warnings: $issues->warnings(),
             errors: $issues->errors(),
+            formulas: [
+                [
+                    'code' => 'IEC_60364_AMPACITY_VDROP',
+                    'name' => 'Section conducteur & chute de tension (IEC 60364-5-52)',
+                    'expression' => 'Ib ≤ In ≤ Iz = Iz0 × kT × kg ; ΔU = b · Ib · L · ((ρ/S)·cos φ + X·sin φ)',
+                    'variables' => 'b = 2 (DC/1~) ou √3 (3~), L [m], S [mm²], X = 0,08 mΩ/m',
+                    'validity_conditions' => 'BT ≤ 1 000 V AC / 1 500 V DC selon mode de pose et isolant déclarés.',
+                    'limits' => 'Valider sur fiche câble constructeur ; Icc calculé par méthode simplifiée des impédances.',
+                    'standard_ref' => $norm->standardReference,
+                ],
+                [
+                    'code' => 'IEC_60364_4_41_EARTH',
+                    'name' => 'Sécurité contact indirect (Régime TT)',
+                    'expression' => 'Uc = Rt × IΔn ≤ UL',
+                    'variables' => 'Rt [Ω], IΔn [A], UL [V]',
+                    'validity_conditions' => 'Schéma de liaison à la terre TT.',
+                    'limits' => 'Mesure tellurométrique réelle obligatoire sur site.',
+                    'standard_ref' => 'IEC 60364-4-41',
+                ],
+            ],
         );
     }
 

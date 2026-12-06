@@ -193,6 +193,17 @@ final class BatterySizingEngine
             missingData: $issues->missingData(),
             warnings: $issues->warnings(),
             errors: $issues->errors(),
+            formulas: [
+                [
+                    'code' => 'BAT_CAPACITY_AH',
+                    'name' => 'Capacité brute & Ah du parc batteries',
+                    'expression' => 'E_brute = (E_jour × f_secours × J_aut) / (DoD × η_RT × η_ond × k_T) ; C_Ah = E_brute / U_bus',
+                    'variables' => 'E_jour [Wh/j], J_aut [j], DoD [-], η_RT [-], η_ond [-], U_bus [V]',
+                    'validity_conditions' => 'DoD et rendements conformes à la fiche constructeur (LFP ~80-90 %, Plomb ≤ 50 %).',
+                    'limits' => 'Ne modélise pas le vieillissement calendaire ni la résistance interne en fin de vie.',
+                    'standard_ref' => 'IEC 62619 / IEC 61427',
+                ],
+            ],
         );
     }
 

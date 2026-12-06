@@ -107,11 +107,12 @@ final class PvSizingEngine
 
         $requiredAreaM2 = null;
         if ($input->panelAreaM2 !== null && $input->panelAreaM2 > 0) {
-            $requiredAreaM2 = round($panelCount * $input->panelAreaM2, 2);
-            if ($input->roofAreaM2 !== null && $input->roofAreaM2 > 0 && $requiredAreaM2 > $input->roofAreaM2) {
+            $requiredAreaM2Raw = $panelCount * $input->panelAreaM2;
+            $requiredAreaM2 = round($requiredAreaM2Raw, 2);
+            if ($input->roofAreaM2 !== null && $input->roofAreaM2 > 0 && $requiredAreaM2Raw > $input->roofAreaM2) {
                 $issues->addError(
                     'ROOF_AREA_EXCEEDED',
-                    sprintf('Surface requise par les panneaux (%.1f m²) supérieure à la surface toiture disponible (%.1f m²).', $requiredAreaM2, $input->roofAreaM2),
+                    sprintf('Surface requise par les panneaux (%.1f m²) supérieure à la surface toiture disponible (%.1f m²).', $requiredAreaM2Raw, $input->roofAreaM2),
                     ['required_m2' => $requiredAreaM2, 'available_m2' => $input->roofAreaM2]
                 );
             }
@@ -180,6 +181,17 @@ final class PvSizingEngine
             missingData: $issues->missingData(),
             warnings: $issues->warnings(),
             errors: $issues->errors(),
+            formulas: [
+                [
+                    'code' => 'PV_REQUIRED_POWER',
+                    'name' => 'Puissance crête PV nécessaire',
+                    'expression' => 'P_PV = (E_jour × c_couverture) / (HSP × PR) ; N_panneaux = ⌈P_PV / P_panneau⌉',
+                    'variables' => 'E_jour [Wh/j], HSP [h/j], PR [-], P_panneau [Wc]',
+                    'validity_conditions' => 'HSP > 0 issue d\'une source météorologique identifiée ; 0,20 < PR ≤ 0,95.',
+                    'limits' => 'Moyenne annuelle ; compléter par simulation horaire 8 760 h et étude d\'ombrage 3D si masques proches.',
+                    'standard_ref' => 'IEC 61724 / IEC 62548-1',
+                ],
+            ],
         );
     }
 

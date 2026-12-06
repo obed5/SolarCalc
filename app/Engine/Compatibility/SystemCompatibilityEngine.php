@@ -289,6 +289,26 @@ final class SystemCompatibilityEngine
             missingData: $issues->missingData(),
             warnings: $issues->warnings(),
             errors: $issues->errors(),
+            formulas: [
+                [
+                    'code' => 'IEC_62548_VOC_COLD',
+                    'name' => 'Tension à vide à froid (sécurité surtension DC)',
+                    'expression' => 'Voc_froid = Ns × Voc_STC × [1 + (β_Voc / 100) × (T_min − 25)] ≤ Vdc_max_onduleur',
+                    'variables' => 'Ns, Voc_STC [V], β_Voc [%/°C], T_min [°C]',
+                    'validity_conditions' => 'Température minimale record du site.',
+                    'limits' => 'Tout dépassement entraîne la destruction de l\'étage d\'entrée DC de l\'onduleur.',
+                    'standard_ref' => 'IEC 62548-1',
+                ],
+                [
+                    'code' => 'IEC_62548_VMPP_HOT',
+                    'name' => 'Tension Vmpp à chaud (plage MPPT)',
+                    'expression' => 'Vmpp_chaud = Ns × Vmpp_STC × [1 + (β_Vmpp / 100) × (T_cell_max − 25)] ≥ V_MPPT_min',
+                    'variables' => 'T_cell_max = T_max + ((NOCT − 20)/800) × 1000 [°C]',
+                    'validity_conditions' => 'Irradiance 1 000 W/m² en plein soleil.',
+                    'limits' => 'Ventilation arrière réduite (intégration toiture) augmente T_cell_max.',
+                    'standard_ref' => 'IEC 62548-1',
+                ],
+            ],
         );
     }
 

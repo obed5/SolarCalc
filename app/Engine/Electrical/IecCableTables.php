@@ -119,7 +119,8 @@ final class IecCableTables
 
         $k = sqrt(($maxTemp - $ambientTempC) / ($maxTemp - $refTemp));
 
-        return round(min(1.22, max(0.30, $k)), 3);
+        // Return full floating-point precision (avoid premature intermediate rounding)
+        return min(1.22, max(0.30, $k));
     }
 
     /**
