@@ -99,6 +99,24 @@ class QuickSizingTest extends TestCase
         $this->assertGreaterThan($res->json('pv.panels'), $more->json('pv.panels'));
     }
 
+    public function test_incomplete_panel_datasheet_is_named_instead_of_a_generic_wiring_error(): void
+    {
+        $user = $this->user(RolePermissions::ROLE_ENGINEER);
+        // Panneau importé sans Voc / Vmpp / Isc / Impp : aucune valeur ne doit être supposée.
+        $panel = EquipmentItem::create([
+            'organization_id' => null, 'category' => 'pv_panel', 'manufacturer' => 'Fournisseur', 'model' => 'PV-585 incomplet',
+            'source_name' => 'test', 'datasheet_reference' => 'test', 'is_demo' => false, 'is_active' => true, 'unit_price_usd' => 150, 'unit_label' => 'pièce',
+            'specs_json' => ['power_wp' => 585],
+        ]);
+
+        $res = $this->actingAs($user)->postJson('/quick-sizing/preview', [...$this->payload(), 'panel_id' => $panel->id])->assertOk();
+        $messages = collect($res->json('issues'))->where('module', 'Onduleur')->pluck('message')->implode(' ');
+
+        $this->assertStringContainsString('Fournisseur PV-585 incomplet', $messages);
+        $this->assertStringContainsString('ne donne pas Voc, Vmpp, Isc, Impp', $messages);
+        $this->assertStringNotContainsString('réduire le nombre de panneaux', $messages);
+    }
+
     public function test_preview_validation_and_permissions(): void
     {
         $user = $this->user(RolePermissions::ROLE_ENGINEER);
@@ -110,8 +128,38 @@ class QuickSizingTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('hsp_hours_per_day');
 
+        // Messages de validation en français, avec le libellé du champ
+        app()->setLocale('fr');
+        $empty = [...$this->payload(), 'appliances' => []];
+        $this->actingAs($user)->postJson('/quick-sizing/preview', $empty)
+            ->assertStatus(422)
+            ->assertJsonPath('errors.appliances.0', 'Ajoutez au moins un appareil à la liste, ou choisissez la saisie par facture d’électricité.');
+        $noCity = $this->payload();
+        unset($noCity['city']);
+        $this->actingAs($user)->postJson('/quick-sizing/preview', $noCity)
+            ->assertJsonPath('errors.city.0', 'Le champ ville est obligatoire.');
+
         $this->actingAs($viewer)->get('/quick-sizing')->assertForbidden();
         $this->actingAs($user)->get('/quick-sizing')->assertOk();
+    }
+
+    public function test_sizing_without_client_or_project_and_client_asked_only_when_saving(): void
+    {
+        $user = $this->user(RolePermissions::ROLE_ENGINEER);
+        $payload = $this->payload();
+        unset($payload['client_name'], $payload['client_phone'], $payload['project_name']);
+
+        // Calcul possible sans client ni projet, rien n'est créé
+        $this->actingAs($user)->postJson('/quick-sizing/preview', $payload)->assertOk();
+        $this->assertSame(0, Project::count());
+
+        // Enregistrer le devis exige le client
+        $this->actingAs($user)->post('/quick-sizing', $payload)->assertSessionHasErrors('client_name');
+        $this->assertSame(0, Project::count());
+
+        // Le nom du projet est proposé automatiquement s'il est vide
+        $this->actingAs($user)->post('/quick-sizing', [...$payload, 'client_name' => 'Famille Kasongo'])->assertRedirect();
+        $this->assertSame('Famille Kasongo — Lubumbashi', Project::firstOrFail()->name);
     }
 
     public function test_store_creates_project_studies_and_a_consistent_quotation(): void

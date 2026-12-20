@@ -17,6 +17,7 @@ import {
     Trash2,
 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { CityField, countryOfCity } from '@/components/ui/CityField';
 import { EarthingOptions, Term } from '@/components/ui/Term';
 import { TERMS, earthingDescription, describeOption, normProfileDescription } from '@/lib/glossary';
 import {
@@ -527,7 +528,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                             <option value="private">Privé (usage personnel)</option>
                         </SelectField>
                         <InputField label="Pays" required value={editForm.data.country} onChange={(e) => editForm.setData('country', e.target.value)} error={editForm.errors.country} />
-                        <InputField label="Ville" value={editForm.data.city} onChange={(e) => editForm.setData('city', e.target.value)} error={editForm.errors.city} />
+                        <CityField value={editForm.data.city} onChange={(e) => { const city = e.target.value; editForm.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country })); }} error={editForm.errors.city} />
                         <InputField label="Latitude" type="number" step="0.0001" value={editForm.data.latitude} onChange={(e) => editForm.setData('latitude', e.target.value)} error={editForm.errors.latitude} />
                         <InputField label="Longitude" type="number" step="0.0001" value={editForm.data.longitude} onChange={(e) => editForm.setData('longitude', e.target.value)} error={editForm.errors.longitude} />
                         <InputField label="HSP annuelle" hint={TERMS.hsp} unit="h/j" type="number" step="0.01" value={editForm.data.site_hsp_annual} onChange={(e) => editForm.setData('site_hsp_annual', e.target.value)} error={editForm.errors.site_hsp_annual} />

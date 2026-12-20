@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Building2, FolderKanban, MapPin, Plus, Search, Sun } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { CityField, countryOfCity } from '@/components/ui/CityField';
 import { normProfileDescription } from '@/lib/glossary';
 import {
     Badge,
@@ -298,10 +299,12 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                 onChange={(e) => form.setData('country', e.target.value)}
                                 error={form.errors.country}
                             />
-                            <InputField
-                                label="Ville"
+                            <CityField
                                 value={form.data.city}
-                                onChange={(e) => form.setData('city', e.target.value)}
+                                onChange={(e) => {
+                                    const city = e.target.value;
+                                    form.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country }));
+                                }}
                                 error={form.errors.city}
                             />
                             <InputField

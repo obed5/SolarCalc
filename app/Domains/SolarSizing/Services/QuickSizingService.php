@@ -51,15 +51,21 @@ class QuickSizingService
         private readonly ProjectService $projects,
     ) {}
 
-    /** @return array<string, mixed> */
-    public static function rules(int $organizationId): array
+    /**
+     * Le calcul (aperçu) n'a besoin que du site, des usages et du matériel : client et projet
+     * ne sont exigés qu'à l'enregistrement du devis ($forSave). Le nom du projet est alors
+     * proposé automatiquement s'il est laissé vide.
+     *
+     * @return array<string, mixed>
+     */
+    public static function rules(int $organizationId, bool $forSave = true): array
     {
         return [
-            // Étape 1 — client & site
+            // Étape 1 — site (client & projet facultatifs pour calculer)
             'client_id' => ['nullable', 'integer', Rule::exists('clients', 'id')->where('organization_id', $organizationId)->whereNull('deleted_at')],
-            'client_name' => ['required_without:client_id', 'nullable', 'string', 'max:255'],
+            'client_name' => [...($forSave ? ['required_without:client_id'] : []), 'nullable', 'string', 'max:255'],
             'client_phone' => ['nullable', 'string', 'max:60'],
-            'project_name' => ['required', 'string', 'max:255'],
+            'project_name' => ['nullable', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:120'],
             'country' => ['required', 'string', 'max:120'],
             'usage_type' => ['required', Rule::in(['residential', 'commercial', 'industrial', 'healthcare', 'agricultural', 'other'])],
@@ -401,6 +407,9 @@ class QuickSizingService
                 ]);
 
             $org = Organization::find($orgId);
+            $data['project_name'] = trim((string) ($data['project_name'] ?? '')) !== ''
+                ? $data['project_name']
+                : $client->name.' — '.$data['city'];
             $project = $this->projects->create([
                 'client_id' => $client->id,
                 'norm_profile_id' => $org?->default_norm_profile_id,
@@ -626,10 +635,39 @@ class QuickSizingService
             $issues[] = sprintf('Pointe de démarrage %s W > crête onduleur %s W : décaler les démarrages des moteurs ou choisir un onduleur plus robuste.', number_format($peakW, 0, ',', ' '), number_format((float) $s['surge_power_w'], 0, ',', ' '));
         }
         if ($best['layout'] === null) {
-            $issues[] = 'Le champ PV ne peut pas être câblé sur cet onduleur (tension ou courant MPPT hors plage) : réduire le nombre de panneaux ou choisir un autre modèle.';
+            $issues[] = $this->layoutFailureReason($panel, $best['item']);
         }
 
         return [$best['item'], $best['layout'], $issues];
+    }
+
+    /** Données de fiche indispensables au calcul du câblage (chaînes / MPPT). */
+    private const LAYOUT_PANEL_SPECS = ['voc_v' => 'Voc', 'vmpp_v' => 'Vmpp', 'isc_a' => 'Isc', 'impp_a' => 'Impp'];
+
+    private const LAYOUT_INVERTER_SPECS = ['max_dc_voltage_v' => 'tension DC max.', 'mppt_min_v' => 'tension MPPT min.', 'mppt_max_v' => 'tension MPPT max.', 'mppt_trackers' => 'nombre de MPPT'];
+
+    /**
+     * Explique pourquoi le câblage est impossible : fiche incomplète (aucune valeur n'est supposée)
+     * ou plage MPPT réellement incompatible.
+     */
+    private function layoutFailureReason(EquipmentItem $panel, EquipmentItem $inverter): string
+    {
+        $missing = static fn (EquipmentItem $item, array $keys): array => array_values(array_map(
+            static fn (string $k) => $keys[$k],
+            array_filter(array_keys($keys), static fn (string $k) => empty(($item->specs_json ?? [])[$k])),
+        ));
+        $parts = [];
+        if ($p = $missing($panel, self::LAYOUT_PANEL_SPECS)) {
+            $parts[] = sprintf('la fiche du panneau « %s %s » ne donne pas %s', $panel->manufacturer, $panel->model, implode(', ', $p));
+        }
+        if ($i = $missing($inverter, self::LAYOUT_INVERTER_SPECS)) {
+            $parts[] = sprintf('la fiche de l’onduleur « %s %s » ne donne pas %s', $inverter->manufacturer, $inverter->model, implode(', ', $i));
+        }
+        if ($parts !== []) {
+            return 'Câblage impossible à vérifier : '.implode(' ; ', $parts).'. Complétez ces valeurs depuis la fiche technique du fabricant dans le Catalogue (bouton Modifier), ou choisissez un modèle dont la fiche est complète.';
+        }
+
+        return 'Le champ PV ne peut pas être câblé sur cet onduleur (tension ou courant MPPT hors plage) : réduire le nombre de panneaux ou choisir un autre modèle.';
     }
 
     /**

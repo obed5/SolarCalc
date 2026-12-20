@@ -43,7 +43,7 @@ class QuickSizingController extends Controller
     {
         $this->authorizeQuick($request);
         $orgId = (int) $request->user()->organization_id;
-        $data = $request->validate(QuickSizingService::rules($orgId));
+        $data = $request->validate(QuickSizingService::rules($orgId, forSave: false));
 
         return response()->json($this->service->preview($data, $orgId));
     }

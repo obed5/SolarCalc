@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Pencil, Plus, Search, Trash2, Users } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { CityField, countryOfCity } from '@/components/ui/CityField';
 import {
     Badge,
     Button,
@@ -310,10 +311,12 @@ export default function ClientsIndex({ clients, filters }: ClientsPageProps) {
                             onChange={(e) => form.setData('tax_id', e.target.value)}
                             error={form.errors.tax_id}
                         />
-                        <InputField
-                            label="Ville"
+                        <CityField
                             value={form.data.city}
-                            onChange={(e) => form.setData('city', e.target.value)}
+                            onChange={(e) => {
+                                const city = e.target.value;
+                                form.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country }));
+                            }}
                             error={form.errors.city}
                         />
                         <InputField

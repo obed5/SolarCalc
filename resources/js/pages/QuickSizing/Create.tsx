@@ -3,6 +3,7 @@ import { Head, useForm } from '@inertiajs/react';
 import axios, { AxiosError } from 'axios';
 import { ArrowLeft, ArrowRight, BatteryCharging, Check, Cpu, MapPin, Minus, Plug, Plus, Sun, Trash2, Zap } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { CityField, countryOfCity } from '@/components/ui/CityField';
 import { TERMS, describeOption } from '@/lib/glossary';
 import { ApplianceLibraryPicker } from '@/components/domain/ApplianceLibraryPicker';
 import type { ApplianceTemplate } from '@/types';
@@ -46,14 +47,14 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const STEPS = [
-    { key: 1, label: 'Client & site', icon: MapPin },
+    { key: 1, label: 'Site', icon: MapPin },
     { key: 2, label: 'Consommation', icon: Plug },
     { key: 3, label: 'Système', icon: Cpu },
     { key: 4, label: 'Résultat', icon: Check },
 ];
 
 const STEP_FIELDS: Record<number, string[]> = {
-    1: ['client_id', 'client_name', 'client_phone', 'project_name', 'city', 'country', 'usage_type', 'hsp_hours_per_day', 'solar_data_source', 'site_temp_min_c', 'site_temp_max_c'],
+    1: ['city', 'country', 'usage_type', 'hsp_hours_per_day', 'solar_data_source', 'site_temp_min_c', 'site_temp_max_c'],
     2: ['consumption_mode', 'appliances', 'monthly_kwh', 'max_power_w', 'max_startup_factor', 'night_share_pct'],
     3: ['system_type', 'phase_type', 'roof_area_m2', 'panel_id', 'battery_id', 'inverter_id', 'autonomy_days', 'bus_voltage_v', 'dod_pct', 'labor_cost_usd', 'transport_cost_usd', 'margin_pct', 'tax_pct', 'grid_tariff_per_kwh', 'grid_availability_hours_per_day', 'has_generator', 'fuel_price_per_liter', 'generator_kwh_per_liter', 'price_currency'],
 };
@@ -109,7 +110,8 @@ export default function QuickSizingCreate({
     const [previewErrors, setPreviewErrors] = useState<Record<string, string>>({});
     const [newClient, setNewClient] = useState(clients.length === 0);
 
-    const defaultPanel = [...panels].sort((a, b) => Number(b.specs_json.power_wp ?? 0) - Number(a.specs_json.power_wp ?? 0))[0];
+    // Panneau proposé par défaut : fiche complète d'abord (câblage calculable), puis le plus puissant.
+    const defaultPanel = [...panels].sort((a, b) => Number(panelComplete(b)) - Number(panelComplete(a)) || Number(b.specs_json.power_wp ?? 0) - Number(a.specs_json.power_wp ?? 0))[0];
 
     const form = useForm({
         client_id: '' as string,
@@ -182,6 +184,13 @@ export default function QuickSizingCreate({
         }
     };
 
+    /** Change de modèle depuis le résultat : recalcule avec le nouveau matériel (quantités remises en automatique). */
+    const swap = (key: 'panel_id' | 'battery_id' | 'inverter_id', value: string) => {
+        const reset = key === 'panel_id' ? { panel_adjust: 0 } : key === 'battery_id' ? { battery_adjust: 0 } : {};
+        form.setData((x) => ({ ...x, [key]: value, ...reset }));
+        runPreview({ [key]: value, ...reset });
+    };
+
     const adjust = (key: 'panel_adjust' | 'battery_adjust', delta: number) => {
         const value = d[key] + delta;
         form.setData(key, value);
@@ -204,6 +213,48 @@ export default function QuickSizingCreate({
             : d.appliances.reduce((s, a) => s + (Number(a.rated_power_w) * Number(a.quantity) * Number(a.daily_hours) * Number(a.utilization_factor)) / 1000, 0);
 
     const canStore = preview && preview.inverter?.layout && !preview.issues.some((i) => i.severity === 'error');
+
+    const hasClient = Boolean(d.client_id) || d.client_name.trim() !== '';
+    const clientFields = (
+        <Card className="space-y-3 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-heading text-sm font-bold text-text">Enregistrer le devis — pour quel client ?</h2>
+                {clients.length > 0 && (
+                    <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => setNewClient(!newClient)}>
+                        {newClient ? 'Choisir un client existant' : 'Nouveau client'}
+                    </button>
+                )}
+            </div>
+            <p className="text-xs text-muted">
+                Le calcul est fait sans client. Pour garder le résultat et sortir un devis, indiquez le client : il est créé automatiquement s’il est nouveau, avec le projet et le devis.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+                {newClient ? (
+                    <>
+                        <InputField label="Nom du client" required value={d.client_name} onChange={(e) => form.setData((x) => ({ ...x, client_name: e.target.value, client_id: '' }))} error={err('client_name')} />
+                        <InputField label="Téléphone" type="tel" value={d.client_phone} onChange={(e) => form.setData('client_phone', e.target.value)} error={err('client_phone')} />
+                    </>
+                ) : (
+                    <SelectField label="Client" required value={d.client_id} onChange={(e) => form.setData((x) => ({ ...x, client_id: e.target.value, client_name: '' }))} error={err('client_id') ?? err('client_name')} className="sm:col-span-2">
+                        <option value="">— Choisir —</option>
+                        {clients.map((c) => (
+                            <option key={c.id} value={c.id}>
+                                {c.name}
+                                {c.city ? ` (${c.city})` : ''}
+                            </option>
+                        ))}
+                    </SelectField>
+                )}
+                <InputField
+                    label="Nom du projet"
+                    value={d.project_name}
+                    onChange={(e) => form.setData('project_name', e.target.value)}
+                    error={err('project_name')}
+                    hint={`Facultatif. Vide = « ${(newClient ? d.client_name : clients.find((c) => String(c.id) === d.client_id)?.name) || 'Client'} — ${d.city || 'Ville'} ».`}
+                />
+            </div>
+        </Card>
+    );
 
     return (
         <AppLayout title="Dimensionnement rapide" subtitle="4 étapes pour chiffrer un client sur le terrain. L'étude complète reste modifiable ensuite.">
@@ -244,33 +295,12 @@ export default function QuickSizingCreate({
             {/* ÉTAPE 1 */}
             {step === 1 && (
                 <Card className="space-y-4 p-5">
-                    <div className="flex items-center justify-between">
-                        <h2 className="font-heading text-sm font-bold text-text">Client</h2>
-                        {clients.length > 0 && (
-                            <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => setNewClient(!newClient)}>
-                                {newClient ? 'Choisir un client existant' : 'Nouveau client'}
-                            </button>
-                        )}
-                    </div>
-                    {newClient ? (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            <InputField label="Nom du client" required value={d.client_name} onChange={(e) => form.setData((x) => ({ ...x, client_name: e.target.value, client_id: '' }))} error={err('client_name')} />
-                            <InputField label="Téléphone" type="tel" value={d.client_phone} onChange={(e) => form.setData('client_phone', e.target.value)} error={err('client_phone')} />
-                        </div>
-                    ) : (
-                        <SelectField label="Client" value={d.client_id} onChange={(e) => form.setData('client_id', e.target.value)} error={err('client_id') ?? err('client_name')}>
-                            <option value="">— Choisir —</option>
-                            {clients.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                    {c.name}
-                                    {c.city ? ` (${c.city})` : ''}
-                                </option>
-                            ))}
-                        </SelectField>
-                    )}
-                    <h2 className="pt-2 font-heading text-sm font-bold text-text">Projet & site</h2>
+                    <h2 className="font-heading text-sm font-bold text-text">Site</h2>
+                    <p className="text-xs text-muted">
+                        Le client et le projet ne sont pas nécessaires pour calculer : ils ne sont demandés qu’au moment d’enregistrer le devis.
+                    </p>
+
                     <div className="grid gap-3 sm:grid-cols-3">
-                        <InputField label="Nom du projet" required value={d.project_name} onChange={(e) => form.setData('project_name', e.target.value)} error={err('project_name')} className="sm:col-span-2" />
                         <SelectField label="Usage" value={d.usage_type} onChange={(e) => form.setData('usage_type', e.target.value)}>
                             <option value="residential">Résidentiel</option>
                             <option value="commercial">Commerce / bureau</option>
@@ -279,7 +309,7 @@ export default function QuickSizingCreate({
                             <option value="industrial">Industriel</option>
                             <option value="other">Autre</option>
                         </SelectField>
-                        <InputField label="Ville" required value={d.city} onChange={(e) => form.setData('city', e.target.value)} error={err('city')} />
+                        <CityField required value={d.city} onChange={(e) => { const city = e.target.value; form.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country })); }} error={err('city')} />
                         <InputField label="Pays" required value={d.country} onChange={(e) => form.setData('country', e.target.value)} error={err('country')} />
                         <InputField label="Ensoleillement (HSP)" unit="h/j" type="number" step="0.01" required value={d.hsp_hours_per_day} onChange={(e) => form.setData('hsp_hours_per_day', e.target.value)} error={err('hsp_hours_per_day')} hint={`${TERMS.hsp} Retenir le mois le plus défavorable (PVGIS, NASA POWER).`} />
                         <InputField label="Température minimale du site" hint={TERMS.site_temp_min} unit="°C" type="number" step="0.5" required value={d.site_temp_min_c} onChange={(e) => form.setData('site_temp_min_c', e.target.value)} error={err('site_temp_min_c')} />
@@ -430,7 +460,7 @@ export default function QuickSizingCreate({
                         <SelectField label="Panneau" value={d.panel_id} onChange={(e) => form.setData('panel_id', e.target.value)} error={err('panel_id')}>
                             {panels.map((p) => (
                                 <option key={p.id} value={p.id}>
-                                    {p.manufacturer} {p.model} — {p.specs_json.power_wp} Wc{p.unit_price_usd !== null ? ` · ${formatMoney(p.unit_price_usd, 'USD')}` : ''}
+                                    {p.manufacturer} {p.model} — {p.specs_json.power_wp} Wc{p.unit_price_usd !== null ? ` · ${formatMoney(p.unit_price_usd, 'USD')}` : ''}{panelComplete(p) ? '' : ' — fiche incomplète'}
                                 </option>
                             ))}
                         </SelectField>
@@ -461,7 +491,7 @@ export default function QuickSizingCreate({
                             <option value="">Automatique (puissance, pointe, tension et chaînes vérifiées)</option>
                             {inverters.map((i) => (
                                 <option key={i.id} value={i.id}>
-                                    {i.manufacturer} {i.model}
+                                    {inverterLabel(i)}
                                 </option>
                             ))}
                         </SelectField>
@@ -540,6 +570,35 @@ export default function QuickSizingCreate({
                     <div className="grid gap-6 lg:grid-cols-2">
                         <Card className="space-y-4 p-5">
                             <h2 className="font-heading text-sm font-bold text-text">Matériel proposé</h2>
+                            <div className="grid gap-2 sm:grid-cols-3">
+                                <SelectField label="Modèle de panneau" value={d.panel_id} disabled={loading} onChange={(e) => swap('panel_id', e.target.value)}>
+                                    {panels.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.manufacturer} {p.model} — {p.specs_json.power_wp} Wc{panelComplete(p) ? '' : ' — fiche incomplète'}
+                                        </option>
+                                    ))}
+                                </SelectField>
+                                {d.system_type !== 'on_grid' ? (
+                                    <SelectField label="Modèle de batterie" value={d.battery_id} disabled={loading} onChange={(e) => swap('battery_id', e.target.value)}>
+                                        <option value="">Automatique</option>
+                                        {batteries.map((b) => (
+                                            <option key={b.id} value={b.id}>
+                                                {b.manufacturer} {b.model}
+                                            </option>
+                                        ))}
+                                    </SelectField>
+                                ) : (
+                                    <div />
+                                )}
+                                <SelectField label="Modèle d’onduleur" value={d.inverter_id} disabled={loading} onChange={(e) => swap('inverter_id', e.target.value)}>
+                                    <option value="">Automatique (le plus adapté)</option>
+                                    {inverters.map((i) => (
+                                        <option key={i.id} value={i.id}>
+                                            {inverterLabel(i)}
+                                        </option>
+                                    ))}
+                                </SelectField>
+                            </div>
                             <Adjuster
                                 label="Panneaux"
                                 detail={`${preview.pv.panel} · requis ${formatNumber(preview.pv.required_kwp ?? 0, 2)} kWc (${preview.pv.required_panels} pan.)`}
@@ -569,7 +628,7 @@ export default function QuickSizingCreate({
                                         )}
                                     </div>
                                     <div className="mt-1 text-muted">
-                                        {formatNumber(Number(preview.inverter.rated_power_w ?? 0), 0)} W nominal · {formatNumber(Number(preview.inverter.surge_power_w ?? 0), 0)} W crête
+                                        {formatNumber(Number(preview.inverter.rated_power_w ?? 0), 0)} W nominal · {preview.inverter.surge_power_w ? `${formatNumber(Number(preview.inverter.surge_power_w), 0)} W crête` : 'crête non indiquée sur la fiche'}
                                         {preview.inverter.layout &&
                                             ` · ${preview.inverter.layout.strings_per_mppt * preview.inverter.layout.used_mppt_count} chaîne(s) de ${preview.inverter.layout.panels_per_string} panneaux sur ${preview.inverter.layout.used_mppt_count} MPPT`}
                                     </div>
@@ -631,6 +690,8 @@ export default function QuickSizingCreate({
                 </div>
             )}
 
+            {step === 4 && preview && <div className="mt-6">{clientFields}</div>}
+
             <div className="mt-6 flex items-center justify-between">
                 <Button type="button" variant="secondary" disabled={step === 1} onClick={() => setStep(Math.max(1, step - 1))}>
                     <ArrowLeft className="h-4 w-4" /> Précédent
@@ -646,13 +707,34 @@ export default function QuickSizingCreate({
                     </Button>
                 )}
                 {step === 4 && (
-                    <Button type="button" variant="accent" disabled={!canStore || loading} loading={form.processing} onClick={() => form.post(routeUrl('quick-sizing.store'))}>
+                    <Button type="button" variant="accent" disabled={!canStore || !hasClient || loading} loading={form.processing} title={hasClient ? undefined : 'Choisissez ou saisissez d’abord le client'} onClick={() => form.post(routeUrl('quick-sizing.store'))}>
                         <Check className="h-4 w-4" /> Créer le projet et le devis
                     </Button>
                 )}
             </div>
         </AppLayout>
     );
+}
+
+/** Libellé d'onduleur avec ses données de fiche utiles au choix (puissance, phase, tension batterie). */
+function inverterLabel(i: CatalogItem): string {
+    const sp = i.specs_json;
+    const parts = [
+        sp.rated_power_w ? `${formatNumber(Number(sp.rated_power_w), 0)} W` : null,
+        sp.phase_type === 'three_phase' ? 'tri' : sp.phase_type === 'single_phase' ? 'mono' : null,
+        sp.battery_voltage_v ? `${sp.battery_voltage_v} V` : null,
+    ].filter(Boolean);
+    return `${i.manufacturer} ${i.model}${parts.length ? ` — ${parts.join(' · ')}` : ''}${inverterComplete(i) ? '' : ' — fiche incomplète'}`;
+}
+
+/** Fiche panneau utilisable pour le câblage (Voc, Vmpp, Isc, Impp connus). */
+function panelComplete(p: CatalogItem): boolean {
+    return ['voc_v', 'vmpp_v', 'isc_a', 'impp_a'].every((k) => p.specs_json[k] != null && p.specs_json[k] !== '');
+}
+
+/** Fiche onduleur utilisable pour le câblage (plage MPPT, tension DC max., nombre de MPPT connus). */
+function inverterComplete(i: CatalogItem): boolean {
+    return ['max_dc_voltage_v', 'mppt_min_v', 'mppt_max_v', 'mppt_trackers'].every((k) => i.specs_json[k] != null && i.specs_json[k] !== '');
 }
 
 function Adjuster({ label, detail, value, onMinus, onPlus, disabled }: { label: string; detail: string; value: number; onMinus: () => void; onPlus: () => void; disabled?: boolean }) {
