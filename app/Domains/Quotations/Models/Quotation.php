@@ -96,6 +96,11 @@ class Quotation extends Model
         return $this->hasMany(QuotationItem::class)->orderBy('sort_order')->orderBy('id');
     }
 
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(\App\Domains\Invoicing\Models\Invoice::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

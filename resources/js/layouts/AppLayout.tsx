@@ -13,6 +13,8 @@ import {
     LogOut,
     Menu,
     Package,
+    Receipt,
+    Zap,
     Palette,
     Settings,
     ShieldCheck,
@@ -72,9 +74,15 @@ export default function AppLayout({
         {
             heading: 'Ingénierie & Outils',
             items: [
+                ...(hasPermission(perms, 'studies.run') && hasPermission(perms, 'quotations.manage')
+                    ? [{ label: 'Dimensionnement rapide', href: routeUrl('quick-sizing.create'), icon: Zap, activeMatch: '/quick-sizing' }]
+                    : []),
                 { label: 'Calculateurs rapides', href: '/calculators', icon: Calculator, activeMatch: '/calculators' },
                 { label: 'Catalogue matériel', href: routeUrl('catalog.index'), icon: Package, activeMatch: '/catalog' },
                 { label: 'Devis USD / CDF', href: routeUrl('quotations.index'), icon: FileSpreadsheet, activeMatch: '/quotations' },
+                ...(hasPermission(perms, 'quotations.view')
+                    ? [{ label: 'Factures & paiements', href: routeUrl('invoices.index'), icon: Receipt, activeMatch: '/invoices' }]
+                    : []),
                 { label: 'Rapports & Exports', href: routeUrl('reports.index'), icon: FileText, activeMatch: '/reports' },
             ],
         },

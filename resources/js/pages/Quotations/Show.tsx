@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Download, DraftingCompass, FileSpreadsheet, Pencil, Plus, Save, Trash2 } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, ArrowLeft, CheckCircle2, Download, DraftingCompass, FileSpreadsheet, Info, Pencil, Plus, Receipt, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { FinancialSummary, type FinancialOutputs } from '@/components/domain/FinancialSummary';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,
@@ -52,12 +53,55 @@ interface QuotationDetail {
     items: QuotationItemRow[];
 }
 
+interface ConsistencyCheck {
+    severity: 'error' | 'warning' | 'info' | 'ok';
+    code: string;
+    message: string;
+    building_code: string | null;
+}
+
+interface ConsistencyReport {
+    status: 'error' | 'warning' | 'ok';
+    checks: ConsistencyCheck[];
+    counts: Record<string, number>;
+}
+
+interface FinancialRunRow {
+    id: number;
+    status: string;
+    version_number: number;
+    outputs_json: FinancialOutputs;
+    building?: { id: number; code: string; name: string };
+}
+
+interface InvoiceRef {
+    id: number;
+    reference: string;
+    status: string;
+    total_ttc_usd: number;
+    amount_paid_usd: number;
+    balance_usd: number;
+}
+
+const CHECK_META: Record<ConsistencyCheck['severity'], { icon: React.ComponentType<{ className?: string }>; cls: string }> = {
+    error: { icon: AlertOctagon, cls: 'text-danger' },
+    warning: { icon: AlertTriangle, cls: 'text-warning' },
+    info: { icon: Info, cls: 'text-info' },
+    ok: { icon: CheckCircle2, cls: 'text-success' },
+};
+
 export default function QuotationShow({
     quotation,
     catalog,
+    consistency,
+    financialRuns = [],
+    invoice = null,
 }: {
     quotation: QuotationDetail;
     catalog: Array<{ id: number; category: string; manufacturer: string; model: string; unit_price_usd: number | null; unit_label: string }>;
+    consistency?: ConsistencyReport;
+    financialRuns?: FinancialRunRow[];
+    invoice?: InvoiceRef | null;
 }) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
@@ -66,6 +110,13 @@ export default function QuotationShow({
     const [editingItem, setEditingItem] = useState<QuotationItemRow | null>(null);
     const [deletingItem, setDeletingItem] = useState<QuotationItemRow | null>(null);
     const [deletingQuotation, setDeletingQuotation] = useState(false);
+    const [invoicing, setInvoicing] = useState(false);
+    const invoiceForm = useForm({
+        deposit_requested_pct: '50',
+        issue_date: new Date().toISOString().slice(0, 10),
+        due_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+        payment_terms: '',
+    });
 
     const headerForm = useForm({
         title: quotation.title,
@@ -143,6 +194,28 @@ export default function QuotationShow({
             actions={
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={st.tone}>{st.label}</Badge>
+                    {invoice ? (
+                        <Link href={routeUrl('invoices.show', invoice.id)}>
+                            <Button variant="secondary" size="sm">
+                                <Receipt className="h-3.5 w-3.5" />
+                                Facture {invoice.reference}
+                            </Button>
+                        </Link>
+                    ) : (
+                        canManage &&
+                        quotation.status === 'approved' && (
+                            <Button size="sm" onClick={() => setInvoicing(true)}>
+                                <Receipt className="h-3.5 w-3.5" />
+                                Convertir en facture
+                            </Button>
+                        )
+                    )}
+                    <a href={routeUrl('quotations.export.pdf', quotation.id)} target="_blank" rel="noopener">
+                        <Button variant="secondary" size="sm">
+                            <Download className="h-3.5 w-3.5" />
+                            PDF client
+                        </Button>
+                    </a>
                     <a href={routeUrl('quotations.export.excel', quotation.id)}>
                         <Button variant="secondary" size="sm">
                             <Download className="h-3.5 w-3.5" />
@@ -199,6 +272,48 @@ export default function QuotationShow({
                     tone="success"
                 />
             </div>
+
+            {consistency && consistency.checks.length > 0 && (
+                <Card className="mb-6 p-5" accentTop>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-text">
+                            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                            Cohérence avec l&apos;étude
+                        </h2>
+                        <Badge tone={consistency.status === 'error' ? 'danger' : consistency.status === 'warning' ? 'warning' : 'success'}>
+                            {consistency.status === 'error'
+                                ? `${consistency.counts.error} écart(s) bloquant(s)`
+                                : consistency.status === 'warning'
+                                  ? `${consistency.counts.warning} point(s) à vérifier`
+                                  : 'Devis conforme au dimensionnement'}
+                        </Badge>
+                    </div>
+                    <ul className="space-y-1.5">
+                        {consistency.checks.map((c, i) => {
+                            const meta = CHECK_META[c.severity];
+                            const Icon = meta.icon;
+                            return (
+                                <li key={`${c.code}-${i}`} className="flex items-start gap-2 text-xs text-text">
+                                    <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${meta.cls}`} aria-hidden="true" />
+                                    <span>
+                                        {c.building_code && <strong className="font-mono">[{c.building_code}] </strong>}
+                                        {c.message}
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </Card>
+            )}
+
+            {financialRuns.filter((r) => r.outputs_json && Object.keys(r.outputs_json).length > 0).map((r) => (
+                <div key={r.id} className="mb-6">
+                    <h2 className="mb-2 font-heading text-sm font-semibold text-text">
+                        Rentabilité pour le client{r.building ? ` — ${r.building.code}` : ''} (v{r.version_number})
+                    </h2>
+                    <FinancialSummary outputs={r.outputs_json} rateUsdCdf={quotation.exchange_rate_usd_cdf} compact />
+                </div>
+            ))}
 
             <div className="grid gap-6 lg:grid-cols-3">
                 {/* Line Items */}
@@ -594,6 +709,40 @@ export default function QuotationShow({
                 confirmLabel="Supprimer"
                 tone="danger"
             />
+            <Modal open={invoicing} onClose={() => setInvoicing(false)} title="Convertir le devis en facture" subtitle={`${quotation.reference} · ${formatMoney(quotation.total_ttc_usd, 'USD')} TTC`} maxWidth="max-w-lg">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        invoiceForm.post(routeUrl('quotations.invoice.store', quotation.id), { onSuccess: () => setInvoicing(false) });
+                    }}
+                    className="space-y-3"
+                >
+                    <InputField
+                        label="Acompte demandé à la commande"
+                        unit="%"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="1"
+                        value={invoiceForm.data.deposit_requested_pct}
+                        onChange={(e) => invoiceForm.setData('deposit_requested_pct', e.target.value)}
+                        error={invoiceForm.errors.deposit_requested_pct}
+                        hint={`Soit ${formatMoney((quotation.total_ttc_usd * Number(invoiceForm.data.deposit_requested_pct || 0)) / 100, 'USD')}`}
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                        <InputField label="Date d'émission" type="date" value={invoiceForm.data.issue_date} onChange={(e) => invoiceForm.setData('issue_date', e.target.value)} error={invoiceForm.errors.issue_date} />
+                        <InputField label="Échéance" type="date" value={invoiceForm.data.due_date} onChange={(e) => invoiceForm.setData('due_date', e.target.value)} error={invoiceForm.errors.due_date} />
+                    </div>
+                    <TextareaField label="Conditions de règlement (optionnel)" rows={3} value={invoiceForm.data.payment_terms} onChange={(e) => invoiceForm.setData('payment_terms', e.target.value)} error={invoiceForm.errors.payment_terms} hint="Laissé vide : conditions standard USD/CDF, espèces, Mobile Money, virement." />
+                    {(invoiceForm.errors as Record<string, string>).quotation && (
+                        <p className="text-xs text-danger">{(invoiceForm.errors as Record<string, string>).quotation}</p>
+                    )}
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="secondary" onClick={() => setInvoicing(false)}>Annuler</Button>
+                        <Button type="submit" loading={invoiceForm.processing}>Émettre la facture</Button>
+                    </div>
+                </form>
+            </Modal>
         </AppLayout>
     );
 }

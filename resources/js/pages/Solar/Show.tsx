@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { BatteryCharging, Cpu, Sliders, Sun } from 'lucide-react';
+import { BatteryCharging, Cpu, Sliders, Sun, TrendingUp } from 'lucide-react';
 import AppLayout from '@/layouts/AppLayout';
 import {
     AlertBanner,
     Button,
     Card,
+    CheckboxField,
     InputField,
     KpiCard,
     SelectField,
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/Primitives';
 import { IssuePanel } from '@/components/domain/IssuePanel';
 import { ProjectContextBar } from '@/components/domain/ProjectContextBar';
+import { FinancialSummary, type FinancialOutputs } from '@/components/domain/FinancialSummary';
 import type { Building, CalculationRun, EquipmentItem, Project, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 import { formatNumber } from '@/lib/format';
@@ -30,6 +32,20 @@ interface SolarShowProps {
     batteries: EquipmentItem[];
     mpptControllers?: EquipmentItem[];
     inverters: EquipmentItem[];
+    financialRun?: CalculationRun | null;
+    financialDefaults?: FinancialDefaults;
+}
+
+interface FinancialDefaults {
+    daily_consumption_wh: number | null;
+    annual_pv_production_kwh: number | null;
+    solar_coverage_pct: number;
+    investment_cost_usd: number | null;
+    quotation_reference: string | null;
+    inverter_replacement_cost_usd: number | null;
+    battery_replacement_cost_usd: number | null;
+    grid_availability_hours_per_day: number;
+    exchange_rate_usd_cdf: number;
 }
 
 export default function SolarShow({
@@ -45,11 +61,13 @@ export default function SolarShow({
     batteries,
     mpptControllers = [],
     inverters,
+    financialRun = null,
+    financialDefaults,
 }: SolarShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const canRun = hasPermission(auth.user?.permissions, 'studies.run');
 
-    const validTabs = ['pv', 'battery', 'controller', 'compatibility'];
+    const validTabs = ['pv', 'battery', 'controller', 'compatibility', 'financial'];
     const [activeTab, setActiveTab] = useState<string>(validTabs.includes(initialTab) ? initialTab : 'pv');
 
     const pvForm = useForm({
@@ -91,6 +109,30 @@ export default function SolarShow({
         used_mppt_count: '2',
     });
 
+    const finInputs = (financialRun?.inputs_json ?? {}) as Record<string, unknown>;
+    const finValue = (key: string, fallback: unknown = ''): string => {
+        const v = finInputs[key] ?? fallback;
+        return v === null || v === undefined ? '' : String(v);
+    };
+    const finForm = useForm({
+        price_currency: 'USD',
+        investment_cost_usd: finValue('investment_cost', financialDefaults?.investment_cost_usd),
+        grid_tariff_per_kwh: finValue('grid_tariff_per_kwh'),
+        grid_availability_hours_per_day: finValue('grid_availability_hours_per_day', financialDefaults?.grid_availability_hours_per_day ?? 24),
+        has_generator: Boolean(finInputs.has_generator ?? false),
+        fuel_price_per_liter: finValue('fuel_price_per_liter'),
+        generator_kwh_per_liter: finValue('generator_kwh_per_liter', 3),
+        annual_maintenance_cost_usd: finValue('annual_maintenance_cost', 0),
+        energy_price_escalation_pct: finValue('energy_price_escalation_pct', 5),
+        discount_rate_pct: finValue('discount_rate_pct', 10),
+        analysis_years: finValue('analysis_years', 25),
+        inverter_replacement_cost_usd: finValue('inverter_replacement_cost', financialDefaults?.inverter_replacement_cost_usd),
+        inverter_lifetime_years: finValue('inverter_lifetime_years', 10),
+        battery_replacement_cost_usd: finValue('battery_replacement_cost', financialDefaults?.battery_replacement_cost_usd),
+        battery_lifetime_years: finValue('battery_lifetime_years', 10),
+        grid_emission_kg_per_kwh: finValue('grid_emission_kg_per_kwh'),
+    });
+
     const pvOut = (pvRun?.outputs_json ?? {}) as Record<string, unknown>;
     const batOut = (batteryRun?.outputs_json ?? {}) as Record<string, unknown>;
     const ctrlOut = (chargeControllerRun?.outputs_json ?? {}) as Record<string, unknown>;
@@ -119,6 +161,7 @@ export default function SolarShow({
                     { key: 'battery', label: '2. Batteries & BMS', icon: BatteryCharging },
                     { key: 'controller', label: '3. Régulateur MPPT / PWM', icon: Sliders },
                     { key: 'compatibility', label: '4. Onduleur & Compatibilité', icon: Cpu },
+                    { key: 'financial', label: '5. Rentabilité', icon: TrendingUp },
                 ]}
             />
 
@@ -341,6 +384,81 @@ export default function SolarShow({
                             </div>
                         )}
                         <IssuePanel run={compatibilityRun} title="Diagnostics, hypothèses & formules — Compatibilité IEC 62548" />
+                    </div>
+                </div>
+            )}
+            {/* TAB 5: FINANCIAL ANALYSIS (ROI) */}
+            {activeTab === 'financial' && (
+                <div className="mt-5 grid gap-6 lg:grid-cols-12">
+                    <Card className="p-5 lg:col-span-5">
+                        <h2 className="font-heading text-sm font-bold text-text">Rentabilité de l&apos;installation</h2>
+                        <p className="mt-1 text-xs text-muted">
+                            Consommation : {financialDefaults?.daily_consumption_wh ? `${formatNumber(financialDefaults.daily_consumption_wh / 1000, 2)} kWh/j (bilan énergétique)` : 'bilan énergétique manquant'}
+                            {financialDefaults?.annual_pv_production_kwh ? ` · production PV ${formatNumber(financialDefaults.annual_pv_production_kwh, 0)} kWh/an` : ''}
+                        </p>
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                finForm.post(routeUrl('projects.buildings.solar.financial.run', [project.id, building.id]));
+                            }}
+                            className="mt-4 space-y-3"
+                        >
+                            <InputField
+                                label="Investissement TTC (pose comprise)"
+                                unit="USD"
+                                type="number"
+                                step="0.01"
+                                value={finForm.data.investment_cost_usd}
+                                onChange={(e) => finForm.setData('investment_cost_usd', e.target.value)}
+                                error={finForm.errors.investment_cost_usd}
+                                hint={financialDefaults?.quotation_reference ? `Repris du devis ${financialDefaults.quotation_reference}` : 'Aucun devis : saisissez le montant'}
+                            />
+                            <div className="grid grid-cols-2 gap-3">
+                                <SelectField label="Devise des prix saisis" value={finForm.data.price_currency} onChange={(e) => finForm.setData('price_currency', e.target.value)}>
+                                    <option value="USD">USD</option>
+                                    <option value="CDF">CDF (taux {formatNumber(financialDefaults?.exchange_rate_usd_cdf ?? 0, 0)})</option>
+                                </SelectField>
+                                <InputField label="Tarif du kWh réseau" unit={`${finForm.data.price_currency}/kWh`} type="number" step="0.0001" value={finForm.data.grid_tariff_per_kwh} onChange={(e) => finForm.setData('grid_tariff_per_kwh', e.target.value)} error={finForm.errors.grid_tariff_per_kwh} hint="Lire sur la facture du client" />
+                                <InputField label="Réseau disponible" unit="h/j" type="number" step="0.5" min={0} max={24} value={finForm.data.grid_availability_hours_per_day} onChange={(e) => finForm.setData('grid_availability_hours_per_day', e.target.value)} error={finForm.errors.grid_availability_hours_per_day} hint="24 h − heures de coupure" />
+                                <InputField label="Entretien annuel" unit="USD/an" type="number" step="1" value={finForm.data.annual_maintenance_cost_usd} onChange={(e) => finForm.setData('annual_maintenance_cost_usd', e.target.value)} error={finForm.errors.annual_maintenance_cost_usd} />
+                            </div>
+                            <CheckboxField
+                                label="Le client utilise un groupe électrogène pendant les coupures"
+                                checked={finForm.data.has_generator}
+                                onChange={(e) => finForm.setData('has_generator', e.target.checked)}
+                            />
+                            {finForm.data.has_generator && (
+                                <div className="grid grid-cols-2 gap-3">
+                                    <InputField label="Prix du gazole" unit={`${finForm.data.price_currency}/L`} type="number" step="0.01" required value={finForm.data.fuel_price_per_liter} onChange={(e) => finForm.setData('fuel_price_per_liter', e.target.value)} error={finForm.errors.fuel_price_per_liter} />
+                                    <InputField label="Rendement du groupe" unit="kWh/L" type="number" step="0.1" value={finForm.data.generator_kwh_per_liter} onChange={(e) => finForm.setData('generator_kwh_per_liter', e.target.value)} error={finForm.errors.generator_kwh_per_liter} />
+                                </div>
+                            )}
+                            <div className="grid grid-cols-2 gap-3">
+                                <InputField label="Remplacement onduleur" unit="USD" type="number" step="1" value={finForm.data.inverter_replacement_cost_usd} onChange={(e) => finForm.setData('inverter_replacement_cost_usd', e.target.value)} error={finForm.errors.inverter_replacement_cost_usd} />
+                                <InputField label="Durée de vie onduleur" unit="ans" type="number" value={finForm.data.inverter_lifetime_years} onChange={(e) => finForm.setData('inverter_lifetime_years', e.target.value)} error={finForm.errors.inverter_lifetime_years} />
+                                <InputField label="Remplacement batteries" unit="USD" type="number" step="1" value={finForm.data.battery_replacement_cost_usd} onChange={(e) => finForm.setData('battery_replacement_cost_usd', e.target.value)} error={finForm.errors.battery_replacement_cost_usd} />
+                                <InputField label="Durée de vie batteries" unit="ans" type="number" value={finForm.data.battery_lifetime_years} onChange={(e) => finForm.setData('battery_lifetime_years', e.target.value)} error={finForm.errors.battery_lifetime_years} />
+                                <InputField label="Hausse annuelle énergie" unit="%" type="number" step="0.5" value={finForm.data.energy_price_escalation_pct} onChange={(e) => finForm.setData('energy_price_escalation_pct', e.target.value)} error={finForm.errors.energy_price_escalation_pct} />
+                                <InputField label="Taux d'actualisation" unit="%" type="number" step="0.5" value={finForm.data.discount_rate_pct} onChange={(e) => finForm.setData('discount_rate_pct', e.target.value)} error={finForm.errors.discount_rate_pct} />
+                                <InputField label="Durée d'analyse" unit="ans" type="number" min={1} max={40} value={finForm.data.analysis_years} onChange={(e) => finForm.setData('analysis_years', e.target.value)} error={finForm.errors.analysis_years} />
+                                <InputField label="Émission réseau (optionnel)" unit="kg/kWh" type="number" step="0.001" value={finForm.data.grid_emission_kg_per_kwh} onChange={(e) => finForm.setData('grid_emission_kg_per_kwh', e.target.value)} error={finForm.errors.grid_emission_kg_per_kwh} />
+                            </div>
+                            {canRun && (
+                                <Button type="submit" loading={finForm.processing} className="w-full">
+                                    Calculer la rentabilité
+                                </Button>
+                            )}
+                        </form>
+                    </Card>
+
+                    <div className="space-y-4 lg:col-span-7">
+                        {financialRun && Object.keys(financialRun.outputs_json ?? {}).length > 0 && (
+                            <FinancialSummary
+                                outputs={financialRun.outputs_json as FinancialOutputs}
+                                rateUsdCdf={financialDefaults?.exchange_rate_usd_cdf}
+                            />
+                        )}
+                        <IssuePanel run={financialRun} title="Diagnostics, hypothèses & formules — Rentabilité" />
                     </div>
                 </div>
             )}

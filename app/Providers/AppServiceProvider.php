@@ -37,6 +37,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(EquipmentItem::class, EquipmentPolicy::class);
         Gate::policy(Diagram::class, DiagramPolicy::class);
         Gate::policy(Quotation::class, QuotationPolicy::class);
+        Gate::policy(\App\Domains\Invoicing\Models\Invoice::class, \App\Domains\Invoicing\Policies\InvoicePolicy::class);
 
         RateLimiter::for('heavy-compute', fn (Request $request) => Limit::perMinute(30)->by((string) ($request->user()?->id ?: $request->ip())));
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(20)->by((string) ($request->user()?->id ?: $request->ip())));

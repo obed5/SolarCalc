@@ -9,6 +9,8 @@ use App\Domains\ElectricalCalculations\Controllers\StandaloneCalculatorControlle
 use App\Domains\ElectricalDesign\Controllers\DiagramController;
 use App\Domains\EnergyConsumption\Controllers\EnergyStudyController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentController;
+use App\Domains\Invoicing\Controllers\InvoiceController;
+use App\Domains\SolarSizing\Controllers\QuickSizingController;
 use App\Domains\Projects\Controllers\ClientController;
 use App\Domains\Projects\Controllers\ProjectController;
 use App\Domains\Quotations\Controllers\QuotationController;
@@ -74,6 +76,7 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         Route::post('/{building}/solar/battery', [SolarStudyController::class, 'runBattery'])->name('solar.battery.run');
         Route::post('/{building}/solar/charge-controller', [SolarStudyController::class, 'runChargeController'])->name('solar.charge-controller.run');
         Route::post('/{building}/solar/compatibility', [SolarStudyController::class, 'runCompatibility'])->name('solar.compatibility.run');
+        Route::post('/{building}/solar/financial', [SolarStudyController::class, 'runFinancial'])->name('solar.financial.run');
 
         // Electrical Calculations (IEC 60364 / 60909)
         Route::get('/{building}/electrical', [ElectricalStudyController::class, 'show'])->name('electrical.show');
@@ -118,6 +121,27 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         ->name('quotations.export.excel');
     Route::delete('/quotations/{quotation}/items/{item}', [QuotationController::class, 'removeItem'])->name('quotations.items.destroy');
     Route::delete('/quotations/{quotation}', [QuotationController::class, 'destroy'])->name('quotations.destroy');
+    Route::get('/quotations/{quotation}/export/pdf', [InvoiceController::class, 'exportQuotationPdf'])
+        ->middleware('throttle:exports')
+        ->name('quotations.export.pdf');
+    Route::post('/quotations/{quotation}/invoice', [InvoiceController::class, 'storeFromQuotation'])->name('quotations.invoice.store');
+
+    // Dimensionnement rapide 4 étapes (commercial terrain)
+    Route::get('/quick-sizing', [QuickSizingController::class, 'create'])->name('quick-sizing.create');
+    Route::post('/quick-sizing/preview', [QuickSizingController::class, 'preview'])
+        ->middleware('throttle:60,1')
+        ->name('quick-sizing.preview');
+    Route::post('/quick-sizing', [QuickSizingController::class, 'store'])->name('quick-sizing.store');
+
+    // Factures & encaissements (acomptes, Mobile Money, espèces, virement)
+    Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+    Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
+    Route::post('/invoices/{invoice}/payments', [InvoiceController::class, 'storePayment'])->name('invoices.payments.store');
+    Route::delete('/invoices/{invoice}/payments/{payment}', [InvoiceController::class, 'destroyPayment'])->name('invoices.payments.destroy');
+    Route::post('/invoices/{invoice}/cancel', [InvoiceController::class, 'cancel'])->name('invoices.cancel');
+    Route::get('/invoices/{invoice}/export/pdf', [InvoiceController::class, 'exportPdf'])
+        ->middleware('throttle:exports')
+        ->name('invoices.export.pdf');
 
     // Reports PDF
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

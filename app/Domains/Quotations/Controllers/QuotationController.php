@@ -8,7 +8,10 @@ use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\Projects\Models\Project;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Models\QuotationItem;
+use App\Domains\Quotations\Services\QuotationConsistencyService;
 use App\Domains\Quotations\Services\QuotationService;
+use App\Domains\SolarSizing\Models\CalculationRun;
+use App\Engine\Finance\FinancialAnalysisEngine;
 use App\Domains\Reports\Services\SpreadsheetExportService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
@@ -23,6 +26,7 @@ class QuotationController extends Controller
     public function __construct(
         private readonly QuotationService $service,
         private readonly SpreadsheetExportService $spreadsheetExport,
+        private readonly QuotationConsistencyService $consistency,
     ) {}
 
     public function index(Request $request): Response
@@ -85,9 +89,18 @@ class QuotationController extends Controller
             ->orderBy('manufacturer')
             ->get(['id', 'category', 'manufacturer', 'model', 'unit_price_usd', 'unit_label']);
 
+        $financialRuns = CalculationRun::where('project_id', $quotation->project_id)
+            ->where('module_type', FinancialAnalysisEngine::MODULE_TYPE)
+            ->where('is_current', true)
+            ->with('building:id,code,name')
+            ->get(['id', 'building_id', 'status', 'version_number', 'outputs_json', 'inputs_json', 'created_at']);
+
         return Inertia::render('Quotations/Show', [
             'quotation' => $quotation,
             'catalog' => $catalog,
+            'consistency' => $this->consistency->check($quotation),
+            'financialRuns' => $financialRuns,
+            'invoice' => $quotation->invoices()->whereNot('status', 'cancelled')->latest('id')->first(['id', 'reference', 'status', 'total_ttc_usd', 'amount_paid_usd', 'balance_usd']),
         ]);
     }
 
@@ -109,7 +122,18 @@ class QuotationController extends Controller
             'terms_text' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        $this->service->updateHeader($quotation, $data, $request->user());
+        $updated = $this->service->updateHeader($quotation, $data, $request->user());
+
+        if (in_array($updated->status, ['sent', 'approved'], true)) {
+            $report = $this->consistency->check($updated);
+            if ($report['counts']['error'] > 0) {
+                return redirect()->route('quotations.show', $quotation)
+                    ->with('warning', sprintf(
+                        'Devis enregistré, mais %d écart(s) bloquant(s) avec l\'étude subsistent : vérifiez la section « Cohérence avec l\'étude » avant de le remettre au client.',
+                        $report['counts']['error']
+                    ));
+            }
+        }
 
         return redirect()->route('quotations.show', $quotation)
             ->with('success', 'Totaux du devis recalculés (USD & CDF).');

@@ -191,3 +191,19 @@ export const EQUIPMENT_SPEC_LABELS: Record<string, string> = {
     curve: 'Courbe / Classe (B/C/D/gPV)',
     breaking_capacity_ka: 'Pouvoir de coupure (kA)',
 };
+
+export const INVOICE_STATUS_META: Record<string, { label: string; tone: SemanticTone }> = {
+    issued: { label: 'Émise', tone: 'info' },
+    partially_paid: { label: 'Acompte reçu', tone: 'warning' },
+    paid: { label: 'Soldée', tone: 'success' },
+    cancelled: { label: 'Annulée', tone: 'neutral' },
+};
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+    cash: 'Espèces',
+    mobile_money: 'Mobile Money',
+    bank_transfer: 'Virement bancaire',
+    cheque: 'Chèque',
+    card: 'Carte',
+    other: 'Autre',
+};

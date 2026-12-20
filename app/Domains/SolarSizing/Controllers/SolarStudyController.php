@@ -7,7 +7,9 @@ namespace App\Domains\SolarSizing\Controllers;
 use App\Domains\Buildings\Models\Building;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\Projects\Models\Project;
+use App\Domains\SolarSizing\Services\FinancialAnalysisService;
 use App\Domains\SolarSizing\Services\StudyRunnerService;
+use App\Engine\Finance\FinancialAnalysisEngine;
 use App\Engine\Compatibility\DTO\CompatibilityInput;
 use App\Engine\Compatibility\SystemCompatibilityEngine;
 use App\Engine\Solar\BatterySizingEngine;
@@ -31,7 +33,21 @@ class SolarStudyController extends Controller
         private readonly ChargeControllerSizingEngine $chargeControllerEngine,
         private readonly SystemCompatibilityEngine $compatibilityEngine,
         private readonly StudyRunnerService $runner,
+        private readonly FinancialAnalysisService $financial,
     ) {}
+
+    public function runFinancial(Request $request, Project $project, Building $building): RedirectResponse
+    {
+        abort_unless($building->project_id === $project->id, 404);
+        $this->authorize('view', $building);
+        abort_unless($request->user()->can('studies.run'), 403);
+
+        $data = $request->validate(FinancialAnalysisService::validationRules());
+        $run = $this->financial->run($building, $data, $request->user());
+
+        return redirect()->route('projects.buildings.solar.show', [$project, $building, 'tab' => 'financial'])
+            ->with('success', "Analyse de rentabilité v{$run->version_number} enregistrée ({$run->status}).");
+    }
 
     public function show(Request $request, Project $project, Building $building): Response
     {
@@ -56,6 +72,8 @@ class SolarStudyController extends Controller
             'batteryRun' => $this->runner->latestRun($building, 'battery_sizing'),
             'chargeControllerRun' => $this->runner->latestRun($building, 'charge_controller'),
             'compatibilityRun' => $this->runner->latestRun($building, 'compatibility'),
+            'financialRun' => $this->runner->latestRun($building, FinancialAnalysisEngine::MODULE_TYPE),
+            'financialDefaults' => $this->financial->defaults($building),
             'panels' => $catalog->where('category', 'pv_panel')->values(),
             'batteries' => $catalog->where('category', 'battery')->values(),
             'mpptControllers' => $catalog->where('category', 'mppt_controller')->values(),
