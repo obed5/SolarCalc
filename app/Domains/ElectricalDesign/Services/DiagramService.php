@@ -167,13 +167,13 @@ class DiagramService
 <meta charset="utf-8">
 <style>
   @page { size: A4 landscape; margin: 12mm; }
-  body { font-family: DejaVu Sans, sans-serif; color: #15222E; font-size: 10px; }
-  .header { border: 1px solid #D6D3C8; border-top: 3px solid #C4680E; padding: 8px 12px; margin-bottom: 10px; background: #F5F4EF; }
+  body { font-family: DejaVu Sans, sans-serif; color: #13202E; font-size: 10px; }
+  .header { border: 1px solid #D8D1BF; border-top: 3px solid #A84E14; padding: 8px 12px; margin-bottom: 10px; background: #F7F4EC; }
   .title { font-size: 14px; font-weight: bold; }
-  .meta { color: #52606D; margin-top: 3px; }
-  .canvas-box { border: 1px solid #B8B4A6; padding: 6px; text-align: center; height: 148mm; }
+  .meta { color: #4C5A66; margin-top: 3px; }
+  .canvas-box { border: 1px solid #8C8471; padding: 6px; text-align: center; height: 148mm; }
   .canvas-box img { max-width: 100%; max-height: 144mm; }
-  .footer { margin-top: 8px; font-size: 8px; color: #52606D; border-top: 1px solid #D6D3C8; padding-top: 4px; }
+  .footer { margin-top: 8px; font-size: 8px; color: #4C5A66; border-top: 1px solid #D8D1BF; padding-top: 4px; }
 </style>
 </head>
 <body>

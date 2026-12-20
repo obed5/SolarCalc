@@ -158,29 +158,29 @@ class CommercialDocumentPdf
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><style>
   @page { size: A4 portrait; margin: 14mm; }
-  body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #15222E; line-height: 1.4; }
-  .head { border-bottom: 2px solid #C4680E; padding-bottom: 8px; margin-bottom: 12px; }
+  body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #13202E; line-height: 1.4; }
+  .head { border-bottom: 2px solid #A84E14; padding-bottom: 8px; margin-bottom: 12px; }
   .head td { border: none; vertical-align: top; }
   .logo { max-height: 48px; max-width: 160px; }
-  .org { font-size: 13px; font-weight: bold; color: #0D5C75; }
+  .org { font-size: 13px; font-weight: bold; color: #0B2E59; }
   .kind { font-size: 20px; font-weight: bold; letter-spacing: 2px; text-align: right; }
-  .meta { text-align: right; color: #52606D; }
+  .meta { text-align: right; color: #4C5A66; }
   table { width: 100%; border-collapse: collapse; }
-  .parties td { width: 50%; border: 1px solid #D6D3C8; padding: 6px 8px; vertical-align: top; }
-  .label { font-size: 8px; text-transform: uppercase; color: #52606D; letter-spacing: 1px; }
+  .parties td { width: 50%; border: 1px solid #D8D1BF; padding: 6px 8px; vertical-align: top; }
+  .label { font-size: 8px; text-transform: uppercase; color: #4C5A66; letter-spacing: 1px; }
   .lines { margin-top: 10px; }
-  .lines th { background: #0D5C75; color: #fff; padding: 5px 6px; text-align: left; font-size: 8.5px; }
-  .lines td { border-bottom: 1px solid #ECEAE2; padding: 4px 6px; font-size: 8.8px; }
+  .lines th { background: #0B2E59; color: #fff; padding: 5px 6px; text-align: left; font-size: 8.5px; }
+  .lines td { border-bottom: 1px solid #EFEADC; padding: 4px 6px; font-size: 8.8px; }
   .r { text-align: right; }
   .totals { width: 55%; margin: 10px 0 0 45%; }
   .totals.wide { width: 100%; margin-left: 0; }
-  .totals td { padding: 4px 6px; border-bottom: 1px solid #ECEAE2; }
-  .grand td { font-weight: bold; font-size: 10.5px; background: #FDF3E3; }
-  .small { font-size: 8px; color: #52606D; }
-  h3 { font-size: 10.5px; color: #0D5C75; margin: 12px 0 4px; }
+  .totals td { padding: 4px 6px; border-bottom: 1px solid #EFEADC; }
+  .grand td { font-weight: bold; font-size: 10.5px; background: #FBEFD6; }
+  .small { font-size: 8px; color: #4C5A66; }
+  h3 { font-size: 10.5px; color: #0B2E59; margin: 12px 0 4px; }
   .stamp { float: right; border: 2px solid; padding: 3px 10px; font-weight: bold; transform: rotate(-6deg); }
-  .stamp.ok { color: #18794E; } .stamp.ko { color: #B91C1C; }
-  .footer { margin-top: 18px; border-top: 1px solid #D6D3C8; padding-top: 5px; font-size: 7.5px; color: #52606D; text-align: center; }
+  .stamp.ok { color: #2F6B1F; } .stamp.ko { color: #B42318; }
+  .footer { margin-top: 18px; border-top: 1px solid #D8D1BF; padding-top: 5px; font-size: 7.5px; color: #4C5A66; text-align: center; }
 </style></head><body>
 <table class="head"><tr>
   <td>{$logo}<div class="org">{$orgName}</div></td>

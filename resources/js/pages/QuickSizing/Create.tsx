@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Head, useForm } from '@inertiajs/react';
 import axios, { AxiosError } from 'axios';
-import { ArrowLeft, ArrowRight, BatteryCharging, Check, Cpu, MapPin, Minus, Plug, Plus, Sun, Trash2, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BatteryCharging, Check, Cpu, MapPin, Minus, Plug, Plus, Sun, Trash2, Zap } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { AlertBanner, Badge, Button, Card, CheckboxField, InputField, KpiCard, SelectField } from '@/components/ui/Primitives';
 import { FinancialSummary, type FinancialOutputs } from '@/components/domain/FinancialSummary';
@@ -231,7 +231,7 @@ export default function QuickSizingCreate({
                                 disabled={s.key === 4 && !preview}
                                 onClick={() => (s.key === 4 ? runPreview() : setStep(s.key))}
                                 aria-current={active ? 'step' : undefined}
-                                className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition ${
+                                className={`flex w-full items-center gap-2 rounded border px-3 py-2 text-left text-xs font-semibold transition ${
                                     active ? 'border-primary bg-primary/10 text-primary' : done ? 'border-success/40 text-success' : 'border-border text-muted'
                                 } disabled:opacity-50`}
                             >
@@ -313,7 +313,7 @@ export default function QuickSizingCreate({
                                 role="radio"
                                 aria-checked={d.consumption_mode === m.k}
                                 onClick={() => form.setData('consumption_mode', m.k as 'appliances' | 'bill')}
-                                className={`rounded-full border px-4 py-1.5 text-xs font-semibold ${d.consumption_mode === m.k ? 'border-primary bg-primary text-white' : 'border-border text-muted'}`}
+                                className={`rounded-full border px-4 py-1.5 text-xs font-semibold ${d.consumption_mode === m.k ? 'border-primary bg-primary text-primary-contrast' : 'border-border text-muted'}`}
                             >
                                 {m.l}
                             </button>
@@ -324,11 +324,11 @@ export default function QuickSizingCreate({
                         <>
                             <div className="flex flex-wrap gap-1.5">
                                 {PRESETS.map((p) => (
-                                    <button key={p.label} type="button" onClick={() => addAppliance(p)} className="rounded-md border border-border px-2.5 py-1 text-xs text-text hover:border-primary hover:text-primary">
+                                    <button key={p.label} type="button" onClick={() => addAppliance(p)} className="rounded border border-border px-2.5 py-1 text-xs text-text hover:border-primary hover:text-primary">
                                         + {p.label}
                                     </button>
                                 ))}
-                                <button type="button" onClick={() => addAppliance()} className="rounded-md border border-dashed border-primary px-2.5 py-1 text-xs font-semibold text-primary">
+                                <button type="button" onClick={() => addAppliance()} className="rounded border border-dashed border-primary px-2.5 py-1 text-xs font-semibold text-primary">
                                     + Autre appareil
                                 </button>
                             </div>
@@ -411,7 +411,7 @@ export default function QuickSizingCreate({
                             <InputField label="Part consommée la nuit" unit="%" type="number" min={0} max={100} value={d.night_share_pct} onChange={(e) => form.setData('night_share_pct', e.target.value)} error={err('night_share_pct')} hint="Vide = consommation répartie sur 24 h" />
                         </div>
                     )}
-                    <div className="rounded-md bg-surface-raised px-4 py-2 text-xs text-muted">
+                    <div className="rounded bg-surface-raised px-4 py-2 text-xs text-muted">
                         Estimation : <strong className="text-text">{formatNumber(roughDailyKwh, 2)} kWh/j</strong> (calcul exact à l&apos;étape 4)
                     </div>
                 </Card>
@@ -565,7 +565,7 @@ export default function QuickSizingCreate({
                                 />
                             )}
                             {preview.inverter ? (
-                                <div className="rounded-md border border-border p-3 text-xs">
+                                <div className="rounded border border-border p-3 text-xs">
                                     <div className="flex items-center justify-between">
                                         <strong className="text-text">{preview.inverter.model}</strong>
                                         {preview.inverter.compatibility_status && (
@@ -663,17 +663,17 @@ export default function QuickSizingCreate({
 
 function Adjuster({ label, detail, value, onMinus, onPlus, disabled }: { label: string; detail: string; value: number; onMinus: () => void; onPlus: () => void; disabled?: boolean }) {
     return (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
+        <div className="flex items-center justify-between gap-3 rounded border border-border p-3">
             <div className="min-w-0 text-xs">
                 <div className="font-semibold text-text">{label}</div>
                 <div className="truncate text-muted">{detail}</div>
             </div>
             <div className="flex items-center gap-2">
-                <button type="button" aria-label={`Retirer un(e) ${label.toLowerCase()}`} disabled={disabled || value <= 1} onClick={onMinus} className="rounded-md border border-border p-1.5 hover:border-primary disabled:opacity-40">
+                <button type="button" aria-label={`Retirer un(e) ${label.toLowerCase()}`} disabled={disabled || value <= 1} onClick={onMinus} className="rounded border border-border p-1.5 hover:border-primary disabled:opacity-40">
                     <Minus className="h-3.5 w-3.5" />
                 </button>
                 <span className="w-8 text-center font-mono text-sm font-bold tabular-nums">{value}</span>
-                <button type="button" aria-label={`Ajouter un(e) ${label.toLowerCase()}`} disabled={disabled} onClick={onPlus} className="rounded-md border border-border p-1.5 hover:border-primary disabled:opacity-40">
+                <button type="button" aria-label={`Ajouter un(e) ${label.toLowerCase()}`} disabled={disabled} onClick={onPlus} className="rounded border border-border p-1.5 hover:border-primary disabled:opacity-40">
                     <Plus className="h-3.5 w-3.5" />
                 </button>
             </div>

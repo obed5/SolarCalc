@@ -1,6 +1,6 @@
 import React from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { Download, FileSpreadsheet, FileText, Sparkles } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Sparkles } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import {
     AlertBanner,

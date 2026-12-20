@@ -8,7 +8,7 @@ import {
     ChevronUp,
     HelpCircle,
     Info,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import type { CalculationRun } from '@/types';
 import { Badge, Card } from '@/components/ui/Primitives';
 import { formatDateTime, RUN_STATUS_META } from '@/lib/format';

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Building2, FolderKanban, MapPin, Plus, Search, Sun } from 'lucide-react';
+import { Building2, FolderKanban, MapPin, Plus, Search, Sun } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,

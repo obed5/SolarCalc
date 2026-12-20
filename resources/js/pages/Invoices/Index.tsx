@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowRight, Receipt } from 'lucide-react';
+import { ArrowRight, Receipt } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Card, EmptyState, KpiCard, Pagination, SelectField } from '@/components/ui/Primitives';
 import { INVOICE_STATUS_META, formatMoney } from '@/lib/format';

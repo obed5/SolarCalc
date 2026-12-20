@@ -153,15 +153,15 @@ export function FinancialSummary({
                             <div className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <ComposedChart data={chartData}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#D6D3C8" />
-                                        <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#57534E' }} />
-                                        <YAxis tick={{ fontSize: 11, fill: '#57534E' }} />
+                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--brand-border)" />
+                                        <XAxis dataKey="year" tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} />
+                                        <YAxis tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} />
                                         <Tooltip formatter={(v) => formatMoney(Number(v ?? 0), 'USD')} />
                                         <Legend />
-                                        <ReferenceLine y={0} stroke="#57534E" />
-                                        <Bar dataKey="net" name="Flux net annuel" fill="#C4680E" />
-                                        <Bar dataKey="replacements" name="Remplacements" fill="#B91C1C" />
-                                        <Line type="monotone" dataKey="cumulative" name="Cumul (investissement déduit)" stroke="#0D5C75" strokeWidth={2.5} dot={false} />
+                                        <ReferenceLine y={0} stroke="var(--brand-annotation)" />
+                                        <Bar dataKey="net" name="Flux net annuel" fill="var(--brand-primary)" />
+                                        <Bar dataKey="replacements" name="Remplacements" fill="var(--brand-danger)" />
+                                        <Line type="monotone" dataKey="cumulative" name="Cumul (investissement déduit)" stroke="var(--brand-text)" strokeWidth={2.5} dot={false} />
                                     </ComposedChart>
                                 </ResponsiveContainer>
                             </div>

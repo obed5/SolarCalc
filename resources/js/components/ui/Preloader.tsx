@@ -58,7 +58,7 @@ function HeliotechEmblem({ size = 56 }: { size?: number }) {
 }
 
 /**
- * Preloader technique « Atelier Héliotechnique » (fullscreen, overlay ou inline).
+ * Préchargeur technique « Planche Vive » (fullscreen, overlay ou inline).
  */
 export function Preloader({
     label = 'Chargement de l’espace d’ingénierie…',

@@ -1,98 +1,148 @@
-# Identité visuelle — SolarCalc
+# Design System — SolarCalc « Planche Vive »
 
-> Mode `design-unique` : **Mode B — Refonte** (validation autonome demandée par le commanditaire).  
-> Vérifié sans doublon contre `directions-deja-utilisees.md` (distinct de *Projet X* et *JAWEN VIGIL*).
+> Source de vérité d'implémentation à partir de la v2 (refonte 2026-12). L'identité précédente « Atelier Héliotechnique » est archivée dans [`DESIGN-v1-atelier-heliotechnique.md`](DESIGN-v1-atelier-heliotechnique.md).
+> Statut : **appliqué à toute l'application** (G2 validé, prototype G3 validé le 2026-12-20).
 
----
+## 0. Profil technique (Stack Discovery — 2026-12-20)
 
-## Directions artistiques évaluées (3 propositions distinctes)
+| Élément | Valeur | Preuves |
+|---|---|---|
+| Back-end | Laravel 13.44 (PHP 8.3) | `composer.json`, `artisan`, `app/` |
+| Rendu | Inertia 3.8 (serveur) + @inertiajs/react 3.11 | `composer.json`, `package.json`, `resources/js/app.tsx` |
+| UI | React 19.3 + TypeScript | `package.json`, `resources/js/pages/**/*.tsx` |
+| Styles | Tailwind 4.3 (`@theme inline`, `--color-*: initial`) | `package.json`, `resources/css/app.css` |
+| Build | Vite 8 | `vite.config.ts` |
+| Graphiques | Recharts | `package.json`, `components/domain/*` |
+| Adaptateurs | `laravel-inertia`, `react-next`, `styling/tailwind` | — |
 
-1. **Atelier Héliotechnique *(Retenue)*** — *Héliotechnique · Précis · Lumineux*. Fond papier technique chaud `#F5F4EF`, planches blanches `#FFFFFF`, encre bleu-nuit `#15222E`, action unique bleu pétrole `#0D5C75`, accent cuivre solaire `#C4680E`, polices `Outfit` + `Public Sans` + `JetBrains Mono`, rayon unique `6 px`, rail latéral nocturne `#16212A`, filet supérieur 3 px cuivre + cartouche de révision mono. **Justification métier** : lisibilité optimale en bureau d'études et sur tablette terrain en plein jour, séparation franche entre action primaire (pétrole) et grandeurs photovoltaïques (cuivre), contraste élevé sur tableaux denses de calculs IEC.
-2. **Tableau de Poste Nocturne** — *Industriel · Contrasté · SCADA*. Fond anthracite bleuté `#0F1419`, surfaces `#17202A`, accent cyan `#22B8CF`, polices `Manrope` + `Fira Code`, rayon `2 px`, navigation haute. Écartée : moins lisible sur chantier en extérieur lumineux et pour impression/lecture de rapports.
-3. **Cahier d'Ingénieur Éditorial** — *Sobre · Académique · Imprimable*. Fond ivoire `#FAF8F4`, encre charbon `#1C1B18`, accent bordeaux technique `#7A283B`, polices `Newsreader` + `Work Sans` + `IBM Plex Mono`, rayon `0 px`. Écartée : moins adaptée à la densité d'un éditeur CAO et aux tableaux multi-colonnes d'ingénierie.
+Confiance : moyenne (détection outillée + lecture des fichiers).
 
----
+## 1. Contexte produit
 
-## Direction artistique retenue
-Nom : **Atelier Héliotechnique** — Ambiance (3 mots) : **Héliotechnique · Précis · Lumineux** — Références : cartouches de plans électrotechniques IEC, carnets de calcul papier technique, instrumentation de mesure solaire.
+Web app de dimensionnement solaire hors réseau et hybride (bilan, PV, batteries, onduleur, compatibilité, schémas IEC, simulation, rentabilité) avec un volet commercial (clients, devis USD/CDF, cohérence devis ↔ étude, factures et acomptes, dimensionnement rapide). Utilisateurs : ingénieurs de bureau d'études (poste fixe, usage intensif) et commerciaux (téléphone ou tablette, extérieur, réseau variable), en RD Congo et Afrique centrale.
 
-## Public et contexte
-Utilisateurs : ingénieurs photovoltaïques, électrotechniciens, techniciens bureaux d'études, gestionnaires techniques (usage personnel et équipes multi-utilisateurs) — Appareils : desktop 1280–1440 px prioritaire (éditeur schémas, tableaux IEC), tablette 768–1024 px et smartphone 360–390 px (consultation terrain, calculateurs rapides, suivi projets) — Connexion : parfois instable ou lente (Afrique centrale / RDC) → **100 % polices locales `@fontsource`**, zéro dépendance CDN bloquant, bundles lazy-loadés — Contraintes métier : densité numérique élevée, hypothèses et alertes normatives immédiatement identifiables, bi-devise USD/CDF, format français strict.
+## 2. Objectifs UX
 
-## Couleurs
-```css
---brand-bg: #F5F4EF;
---brand-surface: #FFFFFF;
---brand-surface-raised: #ECEAE2;
---brand-sidebar: #16212A;
---brand-sidebar-surface: #1F2E3A;
---brand-sidebar-border: #2B3D4C;
---brand-sidebar-text: #EAF0F4;
---brand-sidebar-muted: #9DB0BE;
---brand-border: #D6D3C8;
---brand-border-strong: #B8B4A6;
---brand-text: #15222E;
---brand-text-muted: #52606D;
---brand-primary: #0D5C75;
---brand-primary-hover: #094558;
---brand-primary-soft: #E5F1F5;
---brand-primary-contrast: #FFFFFF;
---brand-accent: #C4680E;
---brand-accent-soft: #FDF1E4;
---brand-success: #18794E;
---brand-success-soft: #E8F6EE;
---brand-warning: #A65A0A;
---brand-warning-soft: #FDF3E3;
---brand-danger: #B91C1C;
---brand-danger-soft: #FCEAEA;
---brand-info: #1D63B8;
---brand-info-soft: #EBF3FC;
-```
+1. Montrer **le système dimensionné** (schéma, flux, cotations), pas seulement des tableaux.
+2. Rendre l'**avancement de l'étude** visible en permanence (index du cartouche).
+3. Séparer le **registre ingénieur** (Planche) du **registre client** (Papier), avec écran client = PDF.
+4. Garantir la lisibilité **en plein soleil** (Plein jour) et des cibles tactiles ≥ 44 px.
+5. Ne jamais transmettre un statut par la couleur seule (PASS / WARN / FAIL écrits).
 
-## Typographie
-- **Titres** : `Outfit`, graisses `600`, `700` (local `@fontsource/outfit`)
-- **Texte & UI** : `Public Sans`, graisses `400`, `500`, `600` (local `@fontsource/public-sans`)
-- **Chiffres, codes IEC, références, formules** : `JetBrains Mono`, graisses `400`, `500`, `600` (local `@fontsource/jetbrains-mono`) + `font-variant-numeric: tabular-nums`
-- **Remplacement** : `system-ui, -apple-system, sans-serif` (texte/titres) ; `ui-monospace, Consolas, monospace` (mono)
-- **Échelle** : `12 / 14 / 16 / 20 / 26 / 36 px` — hauteurs de ligne : `1.35` (titres), `1.5` (corps), `1.25` (tableaux & KPI). Interdiction des micro-textes illisibles `< 11 px` pour les données métier.
+## 3. Recherche et références (synthèse VIDR)
 
-## Formes
-- **Rayon principal unique** : `--brand-radius: 6px` (`rounded` par défaut ; `0 px` pour filets/séparateurs ; `9999px` uniquement pour pastilles de statut/indicateurs).
-- **Bordures** : `1 px solid var(--brand-border)` nettes sur cartes, champs et tableaux ; `2 px` pour états focus / onglet actif / alerte critique.
-- **Ombres** : aucune sur les cartes statiques (séparation par bordure et contraste de fond) ; **1 seul niveau** `--brand-shadow-overlay: 0 10px 28px -6px rgba(21, 34, 46, 0.16)` réservé aux modales et tiroirs.
-- **Séparateurs** : filets horizontaux `1 px solid var(--brand-border)`.
+Voir [`VISUAL_RESEARCH.md`](VISUAL_RESEARCH.md), [`REFERENCE_LIBRARY.md`](REFERENCE_LIBRARY.md), [`CREATIVE_ANALYSIS.md`](CREATIVE_ANALYSIS.md). Principes retenus : séparation vente / ingénierie (REF-001, REF-002), profil 24 h et flux d'énergie (REF-006, REF-014), schéma comme interface (REF-009), densité réglable (REF-003), couleur jamais seule (REF-012), transitions de 100 à 250 ms (REF-013).
 
-## Densité et espacements
-- **Densité** : normale-compacte (adaptée aux postes d'ingénierie).
-- **Échelle** : multiples de `4 px` (`4, 8, 12, 16, 20, 24, 32 px`).
+## 4. Direction artistique validée
 
-## Mise en page
-- **Navigation** : rail latéral gauche fixe `256 px` en bleu-ardoise `#16212A` structuré en 3 groupes (*Études & Projets*, *Ingénierie & Outils* dont *Calculateurs indépendants*, *Gestion & Système* dont *Guide de style* en local et *Administration* filtré RBAC) + tiroir complet sur mobile incluant profil organisation et déconnexion.
-- **Header** : barre haute sticky `bg-surface` avec **filet supérieur 3 px cuivre solaire `#C4680E`** (signature visuelle), fil d'Ariane / contexte Projet-Bâtiment, titre `Outfit`, cartouche version moteur `JetBrains Mono` et actions adaptatives (`flex-wrap`).
-- **Contenu** : max-width fluide, grille responsive 12 colonnes, barre de contexte Projet/Bâtiment (`ProjectContextBar`) permettant de naviguer entre Énergie, Solaire, Électrique, Schémas, Simulation, Devis et Rapports sans quitter le bâtiment.
-- **Tableaux** : en-tête `bg-surface-raised`, bordures horizontales fines, valeurs numériques et montants **alignés à droite en `tabular-nums`**, défilement horizontal propre sur mobile, **pagination réelle** sur toutes les listes paginées.
-- **Formulaires** : labels visibles associés par `htmlFor`/`id`, astérisque obligatoire, erreurs sous champ avec **icône + texte** (jamais la couleur seule), aide contextuelle, états `disabled`/`loading`.
-- **KPI** : cartes `KpiCard` à bordure gauche sémantique optionnelle, grand chiffre `JetBrains Mono` `tabular-nums`, unité explicite et sous-libellé d'hypothèse.
-- **Graphiques** : Recharts utilisant strictement les couleurs des tokens (`#0D5C75`, `#C4680E`, `#18794E`, `#B91C1C`, grille `#D6D3C8`).
-- **Mobile** : testé à `360`, `390`, `768`, `1024`, `1280`, `1440 px` ; panneaux repliables dans l'éditeur de schémas ; cibles tactiles ≥ 44 px sur actions principales.
+**Planche Vive** = DIR-04 Planche Bleue + DIR-03 Salle de Contrôle + DIR-06 Rapport d'Énergie. Détail et ajustements de cooldown : [`DESIGN_DECISION.md`](DESIGN_DECISION.md).
 
-## Iconographie
-- **Bibliothèque unique** : `lucide-react` — taille standard `16 px` (`h-4 w-4`) dans les contrôles, `20 px` (`h-5 w-5`) dans les titres/navigation — épaisseur de trait `1.75`. Zéro emoji.
+## 5. Identité
 
-## Signature visuelle
-- **Cartouche héliotechnique** présent sur chaque écran : **filet supérieur 3 px cuivre solaire (`#C4680E`)** sur l'en-tête principal + **cartouche de référence / version moteur en `JetBrains Mono`** + **trame millimétrée subtile (16 px)** sur les bandeaux d'études et l'écran d'authentification.
+Source unique : [`tokens.json`](tokens.json) (DTCG). Thème par défaut = **Papier** ; `[data-theme="dark"]` = **Planche**.
 
-## Mode sombre
-- Non (interface d'ingénierie diurne haute lisibilité + rail latéral sombre contrasté ; le canevas de schémas électriques reste fond blanc papier plan pour fidélité impression PDF/SVG).
+### Couleurs
 
-## Interdits spécifiques au projet
-- Polices `Inter`, `Roboto`, `Poppins`, `Space Grotesk`, `Arial`.
-- Couleurs Tailwind brutes non mappées (`slate-*`, `indigo-*`, `amber-*`, `emerald-*`, `rose-*`, `sky-*`, `violet-*`) — verrouillées via `--color-*: initial;` dans `@theme inline`.
-- `rounded-xl` / `rounded-2xl` + ombres diffuses sur les cartes statiques.
-- `window.confirm()` / `window.prompt()` natifs à la place de modales accessibles.
-- Nombres au format anglais (`12500.5`) ou slugs anglais (`single_line`, `draft`, `critical`) exposés à l'utilisateur francophone.
+| Rôle | Papier | Planche |
+|---|---|---|
+| Fond (`canvas`) | `#F7F4EC` | `#0A1F3D` |
+| Surface / cartouche | `#FFFFFF` | `#0E2747` |
+| Surface surélevée / enfoncée | `#FBF9F3` / `#EFEADC` | `#133158` / `#071629` |
+| Texte / secondaire | `#13202E` / `#4C5A66` | `#EAF2FF` / `#9EC1EE` |
+| Annotation (cotes, libellés mono) | `#0B2E59` | `#9EC1EE` |
+| Bordure / filet fort | `#D8D1BF` / `#13202E` | `#1E4472` / `#EAF2FF` |
+| Action primaire (texte) | `#0B2E59` (blanc) | `#FFB020` (`#071629`) |
+| Surtitre éditorial | `#A84E14` | `#E8742B` |
+| Succès / Alerte / Danger | `#2F6B1F` / `#8A5A00` / `#B42318` | `#9BE07A` / `#FFC857` / `#FF7B72` |
+| **Énergie** PV / stockage / charges / conversion | `#C77700` / `#3F6A0E` / `#13202E` / `#B5381A` | `#FFB020` / `#A8E05F` / `#EAF2FF` / `#FF8A6B` |
 
-## Accessibilité
-- **Contrastes vérifiés** : `#15222E` sur `#FFFFFF` (`15.8:1`), `#52606D` sur `#FFFFFF` (`6.1:1`), `#52606D` sur `#F5F4EF` (`5.5:1`), `#FFFFFF` sur `#0D5C75` (`7.2:1`), `#FFFFFF` sur `#B91C1C` (`6.4:1`), `#EAF0F4` sur `#16212A` (`13.9:1`), `#9DB0BE` sur `#16212A` (`7.1:1`). Tous ≥ 4.5:1 WCAG AA.
-- **Focus** : anneau visible `2 px solid #0D5C75` avec `outline-offset: 2px` sur tout élément interactif clavier (`:focus-visible`).
-- **Cibles tactiles** : minimum `36–44 px` de hauteur sur boutons/onglets, navigation clavier `Tab`/`Escape` sur toutes les modales et onglets (`role="tablist"`/`role="tab"`).
+34 contrôles de contraste réussis (texte ≥ 7:1, secondaires et statuts ≥ 4.5:1, séries graphiques ≥ 3:1), dans les deux thèmes.
+
+### Typographie
+
+- **Chivo** 400 / 500 / 700 / 800 : interface, titres, chiffres (`tabular-nums`).
+- **Chivo Mono** 400 / 500 / 600 : libellés en capitales espacées, références, unités, statuts PASS / WARN.
+- **Newsreader** 400 + italique : registre Papier uniquement (titres de proposition, chapeau, montants client).
+- Échelle : 11 / 13 / 15 / 18 / 24 / 32 px ; chiffres de cartouche 36 px ; titre éditorial 52 px.
+
+### Formes et surfaces
+
+- Rayon `4 px` (contrôles, panneaux) ; `0 px` pour la planche et le cartouche ; pilule réservée aux compteurs.
+- Séparation par **filets** (1 px ; 1,5 px pour le filet de planche) ; une seule ombre, réservée aux overlays.
+- **Trame de planche 20 px** (`--color-grid`) sur les zones de schéma et de profil, jamais sous un formulaire.
+
+### Iconographie et médias
+
+- **Carbon Icons** (`@carbon/icons-react`, 16 / 20 px), remplace `lucide-react` (dépendance à valider). Icônes rares : la navigation principale est textuelle.
+- Symboles IEC existants (module CAD) réutilisés dans les schémas de principe.
+- Zéro emoji.
+
+### Signature
+
+1. **Schéma de principe vivant** : PV → onduleur → stockage → TGBT, avec des flux en tirets qui défilent à la couleur de leur énergie.
+2. **Cotations « installé ≥ requis »** : lignes de cote sous le schéma et dans les contrôles de cohérence.
+3. **Cartouche de planche** : colonne droite pleine hauteur avec projet, index de l'étude (PASS / WARN / FAIL), chiffres clés, révision du run et devis en pied.
+
+## 6. Architecture UX
+
+- **En-tête 56 px** : marque, *Tableau de bord*, menus *Études* (Projets & bâtiments, Dimensionnement rapide, Calculateurs, Schémas), *Ventes* (Clients, Devis, Factures), *Ressources* (Catalogue, Rapports), *Administration* (RBAC) ; à droite : recherche Ctrl K, bascule Plein jour, compte.
+- **Pages projet / bâtiment / étude** : zone de travail + cartouche 288 px. Les onglets d'étude (1 Bilan … 6 Schéma) remplacent la `ProjectContextBar` actuelle, sans changer aucune route.
+- **Listes** (clients, projets, catalogue, devis, factures) : pleine largeur, tableau dense (32 px) avec option confortable (44 px).
+- **Vue client** : chaque devis ou projet a un bouton « Vue client » qui bascule en registre Papier (Newsreader). Le PDF reprend la même grille.
+- **Mobile < 768 px** : barre d'onglets en bas (Accueil, Rapide, Projets, Devis, Plus) ; le cartouche devient un bandeau résumé repliable en haut de page.
+- **Canevas de l'éditeur de schémas** : il reste fond papier dans les deux thèmes (fidélité PDF/SVG).
+
+## 7. Composants et états
+
+Les primitives existantes (`components/ui/Primitives.tsx`) sont conservées avec la même API et restylées : Card, Badge, Button, InputField, SelectField, TextareaField, CheckboxField, Modal, ConfirmDialog, KpiCard, Pagination, EmptyState, AlertBanner. Composants à ajouter :
+- `AppHeader` (menus, Ctrl K, bascule de thème) et `MobileTabBar` ;
+- `Cartouche` (projet, index d'étude, chiffres, révision, devis) ;
+- `StatusMark` (PASS / WARN / FAIL / — en mono + forme) ;
+- `DimensionLine` (cotation installé / requis) ;
+- `EnergyFlow` (schéma de principe SVG animé à partir des runs) ;
+- `LoadProfileChart` (Recharts, couleurs énergie) ;
+- `EditorialHeader` (surtitre, titre Newsreader, chapeau, pour le registre Papier) ;
+- `CommandPalette` (Ctrl K : navigation et actions existantes uniquement).
+
+États obligatoires : hover, focus-visible (anneau 2 px `focus-ring`), active, disabled, loading, vide, erreur, succès.
+
+## 8. Motion
+
+- Interface : 120 ms (`fast`) et 200 ms (`base`), courbe `cubic-bezier(0.2, 0, 0, 1)`.
+- Schéma : tracé de 600 ms à l'ouverture ; flux en boucle de 1 400 ms.
+- `prefers-reduced-motion` : flux figés (tirets statiques) et aucun tracé.
+
+## 9. Responsive et résilience
+
+Largeurs testées : 360, 390, 768, 1024, 1280, 1440 px. Polices auto-hébergées (@fontsource) avec `font-display: swap`, sous-ensemble latin. Aucun appel à un CDN externe.
+
+## 10. Accessibilité
+
+WCAG 2.2 AA. Contrastes vérifiés par `build-tokens`. Statuts toujours écrits. Graphiques : légende textuelle et tableau de données accessible. Navigation clavier complète des menus et de la palette (Échap, flèches). Le thème choisi est respecté à l'impression (Papier forcé en `@media print`).
+
+## 11. Exceptions autorisées
+
+Aucune.
+
+## 12. Décisions validées et mise en œuvre
+
+Validées par l'utilisateur au jalon G2 (2026-12-20) :
+
+1. Polices Chivo, Chivo Mono et Newsreader (`@fontsource`). Outfit, Public Sans et JetBrains Mono sont retirées.
+2. Icônes Carbon (`@carbon/icons-react`). `lucide-react` est retiré. Le module `resources/js/components/ui/icons.ts` réexporte les icônes Carbon sous les anciens noms, pour que les imports des pages restent stables ; toute nouvelle icône s'importe depuis ce module.
+3. Thème par défaut selon le rôle : Planche pour super_admin, admin et engineer ; Papier pour technician et viewer (il n'existe pas de rôle commercial). Le choix manuel est mémorisé dans le navigateur (`sc-theme`).
+
+Composants de la refonte :
+
+- `components/domain/Planche.tsx` : marques d'état, cartouche, index d'étude, cotation installé ≥ requis, profil 24 h, schéma de principe (version empilée sous 768 px).
+- `components/domain/ClientProposal.tsx` : registre Papier éditorial (en-tête Newsreader, investissement, vérifications), bouton « Vue client » sur les devis et les factures. Toujours rendu en clair (`.theme-paper`).
+- `components/ui/BrandMark.tsx` : marque SolarCalc.
+- Graphiques Recharts : couleurs lues dans les variables `--brand-energy-*`, elles suivent donc le thème.
+- PDF (devis, factures, rapports) et éditeur de schémas : palette Papier.
+
+Limites connues : l'onduleur n'est pas nommé sur le schéma, car le calcul de compatibilité n'enregistre pas l'identifiant du modèle testé.
+
+## 13. Historique
+
+- v1 (2026) : Atelier Héliotechnique (archivé).
+- v2 (2026-12-20) : Planche Vive, validée et appliquée à toute l'application.

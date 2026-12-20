@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Cable, Calculator, Pencil, Plus, Scale, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowLeft, Cable, Calculator, Pencil, Plus, Scale, ShieldCheck, Trash2 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import IssuePanel from '@/components/domain/IssuePanel';
 import { ProjectContextBar } from '@/components/domain/ProjectContextBar';

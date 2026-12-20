@@ -8,7 +8,7 @@ import {
     FolderKanban,
     ShieldCheck,
     Users,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, Card, DemoBadge, EmptyState, KpiCard } from '@/components/ui/Primitives';
 import type { ActivityLogItem, Project } from '@/types';

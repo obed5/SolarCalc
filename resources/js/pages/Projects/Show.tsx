@@ -15,7 +15,7 @@ import {
     ShieldCheck,
     Sun,
     Trash2,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,

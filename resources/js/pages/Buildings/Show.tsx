@@ -12,7 +12,7 @@ import {
     Sun,
     Trash2,
     Zap,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,

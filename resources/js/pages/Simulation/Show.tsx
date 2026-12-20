@@ -1,6 +1,6 @@
 import React from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Activity, ArrowLeft, Play } from 'lucide-react';
+import { Activity, ArrowLeft, Play } from '@/components/ui/icons';
 import {
     Bar,
     BarChart,
@@ -191,15 +191,15 @@ export default function SimulationShow({
                             <div className="h-72 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <ComposedChart data={series24h}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#D6D3C8" />
-                                        <XAxis dataKey="hour" tick={{ fontSize: 11, fill: '#57534E' }} />
-                                        <YAxis yAxisId="power" tick={{ fontSize: 11, fill: '#57534E' }} unit=" W" />
-                                        <YAxis yAxisId="soc" orientation="right" domain={[0, 100]} tick={{ fontSize: 11, fill: '#18794E' }} unit="%" />
+                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--brand-border)" />
+                                        <XAxis dataKey="hour" tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} />
+                                        <YAxis yAxisId="power" tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} unit=" W" />
+                                        <YAxis yAxisId="soc" orientation="right" domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--brand-energy-storage)' }} unit="%" />
                                         <Tooltip />
                                         <Legend />
-                                        <Bar yAxisId="power" dataKey="pv_w" name="Production PV (W)" fill="#C4680E" />
-                                        <Bar yAxisId="power" dataKey="load_w" name="Consommation (W)" fill="#0D5C75" />
-                                        <Line yAxisId="soc" type="monotone" dataKey="soc_pct" name="SOC Batterie (%)" stroke="#18794E" strokeWidth={2.5} dot={false} />
+                                        <Bar yAxisId="power" dataKey="pv_w" name="Production PV (W)" fill="var(--brand-energy-pv)" />
+                                        <Bar yAxisId="power" dataKey="load_w" name="Consommation (W)" fill="var(--brand-energy-load)" />
+                                        <Line yAxisId="soc" type="monotone" dataKey="soc_pct" name="SOC Batterie (%)" stroke="var(--brand-energy-storage)" strokeWidth={2.5} dot={false} />
                                     </ComposedChart>
                                 </ResponsiveContainer>
                             </div>
@@ -214,14 +214,14 @@ export default function SimulationShow({
                             <div className="h-64 w-full">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={monthly}>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#D6D3C8" />
-                                        <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#57534E' }} />
-                                        <YAxis tick={{ fontSize: 11, fill: '#57534E' }} unit=" kWh" />
+                                        <CartesianGrid strokeDasharray="3 3" stroke="var(--brand-border)" />
+                                        <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} />
+                                        <YAxis tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} unit=" kWh" />
                                         <Tooltip />
                                         <Legend />
-                                        <Bar dataKey="pv_kwh" name="PV (kWh)" fill="#C4680E" />
-                                        <Bar dataKey="load_kwh" name="Charge (kWh)" fill="#0D5C75" />
-                                        <Bar dataKey="ens_kwh" name="ENS (kWh)" fill="#B91C1C" />
+                                        <Bar dataKey="pv_kwh" name="PV (kWh)" fill="var(--brand-energy-pv)" />
+                                        <Bar dataKey="load_kwh" name="Charge (kWh)" fill="var(--brand-energy-load)" />
+                                        <Bar dataKey="ens_kwh" name="ENS (kWh)" fill="var(--brand-danger)" />
                                     </BarChart>
                                 </ResponsiveContainer>
                             </div>

@@ -30,7 +30,7 @@ import {
     Waypoints,
     ZoomIn,
     ZoomOut,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import axios from 'axios';
 import {
     addNodeToDocument,
@@ -597,7 +597,7 @@ export default function ElectricalEditor({
                                 }}
                                 className={`inline-flex cursor-pointer items-center gap-1 rounded px-2.5 py-1.5 font-medium transition ${
                                     tool === t.id
-                                        ? 'bg-accent text-white'
+                                        ? 'bg-accent text-accent-contrast'
                                         : 'bg-sidebar-surface text-sidebar-text hover:opacity-90'
                                 }`}
                             >
@@ -766,7 +766,7 @@ export default function ElectricalEditor({
                     {canEdit && (
                         <>
                             {isDirty && (
-                                <span className="rounded bg-accent px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                                <span className="rounded bg-accent px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-contrast">
                                     Modifié
                                 </span>
                             )}
@@ -782,7 +782,7 @@ export default function ElectricalEditor({
                                 type="button"
                                 disabled={saving}
                                 onClick={handleSaveClick}
-                                className="inline-flex items-center gap-1 rounded bg-accent px-3 py-1.5 font-semibold text-white hover:bg-warning disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded bg-accent px-3 py-1.5 font-semibold text-accent-contrast hover:bg-warning disabled:opacity-50"
                             >
                                 <Save className="h-3.5 w-3.5" aria-hidden="true" />
                                 {saving ? 'Sauvegarde…' : 'Enregistrer'}
@@ -805,7 +805,7 @@ export default function ElectricalEditor({
                             <button
                                 type="button"
                                 onClick={finalizeCableRun}
-                                className="rounded bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-warning"
+                                className="rounded bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-contrast hover:bg-warning"
                             >
                                 Terminer tracé
                             </button>

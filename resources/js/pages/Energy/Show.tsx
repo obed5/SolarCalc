@@ -10,7 +10,7 @@ import {
     Plus,
     Trash2,
     Zap,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
     Area,
     AreaChart,
@@ -463,16 +463,17 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                     <div className="h-64 w-full">
                         <ResponsiveContainer width="100%" height="100%">
                             <AreaChart data={hourlySeries}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#D6D3C8" />
-                                <XAxis dataKey="hour" tick={{ fontSize: 11, fill: '#57534E' }} />
-                                <YAxis tick={{ fontSize: 11, fill: '#57534E' }} unit=" W" />
+                                <CartesianGrid strokeDasharray="3 3" stroke="var(--brand-border)" />
+                                <XAxis dataKey="hour" tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} />
+                                <YAxis tick={{ fontSize: 11, fill: 'var(--brand-annotation)' }} unit=" W" />
                                 <Tooltip />
                                 <Area
                                     type="monotone"
                                     dataKey="powerW"
                                     name="Puissance moyenne (W)"
-                                    stroke="#C4680E"
-                                    fill="#F5DFC6"
+                                    stroke="var(--brand-energy-load)"
+                                    fill="var(--brand-energy-load)"
+                                    fillOpacity={0.18}
                                     strokeWidth={2}
                                 />
                             </AreaChart>
@@ -652,7 +653,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                                     aria-pressed={val > 0}
                                     className={`cursor-pointer rounded py-1.5 font-mono text-[10px] font-semibold transition ${
                                         val > 0
-                                            ? 'bg-accent text-white'
+                                            ? 'bg-accent text-accent-contrast'
                                             : 'border border-border bg-surface text-muted hover:bg-surface-raised'
                                     }`}
                                 >

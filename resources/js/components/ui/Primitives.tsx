@@ -1,15 +1,24 @@
 import React, { useEffect, useId } from 'react';
 import { Link } from '@inertiajs/react';
 import {
-    AlertCircle,
-    AlertTriangle,
-    CheckCircle2,
+    CheckmarkFilled as CheckCircle2,
     ChevronLeft,
     ChevronRight,
-    Info,
-    Loader2,
-    X,
-} from 'lucide-react';
+    Close as X,
+    InformationFilled as Info,
+    Misuse as AlertCircle,
+    WarningAltFilled as AlertTriangle,
+} from '@carbon/icons-react';
+
+/** Indicateur de chargement (remplace Loader2) : arc tournant, figé si reduced-motion. */
+function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={`${className} animate-spin motion-reduce:animate-none`}>
+            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
+            <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+    );
+}
 import type { Paginated } from '@/types';
 import type { SemanticTone } from '@/lib/format';
 
@@ -58,7 +67,7 @@ export function Badge({
 }) {
     return (
         <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badgeStyles[tone] ?? badgeStyles.neutral} ${className}`}
+            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-medium tracking-wide uppercase ${badgeStyles[tone] ?? badgeStyles.neutral} ${className}`}
         >
             {children}
         </span>
@@ -75,9 +84,9 @@ export function DemoBadge() {
 
 const buttonVariants: Record<string, string> = {
     primary: 'bg-primary text-primary-contrast border border-primary hover:bg-primary-hover',
-    accent: 'bg-accent text-white border border-accent hover:bg-warning',
+    accent: 'bg-accent text-accent-contrast border border-accent hover:opacity-90',
     secondary: 'bg-surface text-text border border-border-strong hover:bg-surface-raised',
-    danger: 'bg-danger text-white border border-danger hover:opacity-90',
+    danger: 'bg-danger text-danger-contrast border border-danger hover:opacity-90',
     ghost: 'bg-transparent text-muted border border-transparent hover:bg-surface-raised hover:text-text',
 };
 
@@ -104,9 +113,9 @@ export function Button({
         <button
             {...props}
             disabled={disabled || loading}
-            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded font-medium transition disabled:cursor-not-allowed disabled:opacity-55 ${buttonVariants[variant]} ${sizes[size]} ${className}`}
+            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded font-bold transition disabled:cursor-not-allowed disabled:opacity-55 ${buttonVariants[variant]} ${sizes[size]} ${className}`}
         >
-            {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {loading && <Spinner />}
             {children}
         </button>
     );
@@ -351,10 +360,10 @@ export function Modal({
                 if (e.target === e.currentTarget) onClose();
             }}
         >
-            <div className={`relative w-full ${maxWidth} heliotech-top-bar rounded border border-border-strong bg-surface shadow-overlay`}>
+            <div className={`relative w-full ${maxWidth} heliotech-top-bar border border-border bg-surface shadow-overlay`}>
                 <div className="flex items-start justify-between border-b border-border px-6 py-4">
                     <div>
-                        <h3 id={titleId} className="font-heading text-base font-semibold text-text">
+                        <h3 id={titleId} className="font-heading text-base font-bold text-text">
                             {title}
                         </h3>
                         {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
@@ -415,16 +424,17 @@ export function ConfirmDialog({
     );
 }
 
-const kpiBorderStyles: Record<SemanticTone, string> = {
-    neutral: 'border-l-border-strong',
-    primary: 'border-l-primary',
-    accent: 'border-l-accent',
-    success: 'border-l-success',
-    warning: 'border-l-warning',
-    danger: 'border-l-danger',
-    info: 'border-l-info',
+const kpiMarkStyles: Record<SemanticTone, string> = {
+    neutral: 'bg-border-strong',
+    primary: 'bg-primary',
+    accent: 'bg-accent',
+    success: 'bg-success',
+    warning: 'bg-warning',
+    danger: 'bg-danger',
+    info: 'bg-info',
 };
 
+/** Chiffre clé « Planche Vive » : libellé mono, chiffre Chivo extra-gras, repère carré de tonalité. */
 export function KpiCard({
     label,
     value,
@@ -443,18 +453,19 @@ export function KpiCard({
     className?: string;
 }) {
     return (
-        <div
-            className={`rounded border border-border border-l-3 ${kpiBorderStyles[tone]} bg-surface p-4 ${className}`}
-        >
+        <div className={`border border-border bg-surface p-4 ${className}`}>
             <div className="flex items-start justify-between gap-2">
-                <span className="text-xs font-medium text-muted">{label}</span>
+                <span className="mono-label flex items-center gap-1.5">
+                    <span aria-hidden="true" className={`inline-block h-2 w-2 ${kpiMarkStyles[tone]}`} />
+                    {label}
+                </span>
                 {Icon && <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />}
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5 font-mono text-2xl font-semibold text-text tabular-nums">
+            <div className="mt-2 flex items-baseline gap-1.5 font-heading text-3xl leading-none font-extrabold tracking-tight text-text tabular-nums">
                 <span>{value}</span>
-                {unit && <span className="text-xs font-medium text-muted">{unit}</span>}
+                {unit && <span className="font-mono text-xs font-medium tracking-normal text-muted">{unit}</span>}
             </div>
-            {sublabel && <div className="mt-1 text-xs text-muted">{sublabel}</div>}
+            {sublabel && <div className="mt-1.5 text-xs text-muted">{sublabel}</div>}
         </div>
     );
 }
@@ -494,7 +505,7 @@ export function Tabs({
                         onClick={() => onChange(tab.key)}
                         className={`-mb-px inline-flex min-h-[40px] cursor-pointer items-center gap-2 border-b-2 px-3.5 py-2 text-sm font-medium transition ${
                             active
-                                ? 'border-primary text-primary'
+                                ? 'border-primary font-bold text-text'
                                 : 'border-transparent text-muted hover:border-border-strong hover:text-text'
                         }`}
                     >
@@ -638,7 +649,7 @@ export function AlertBanner({
     return (
         <div
             role={tone === 'danger' ? 'alert' : 'status'}
-            className={`flex items-start gap-2.5 rounded border border-l-3 px-4 py-3 text-xs ${cfg.box} ${className}`}
+            className={`flex items-start gap-2.5 border border-l-3 px-4 py-3 text-xs ${cfg.box} ${className}`}
         >
             <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex-1">

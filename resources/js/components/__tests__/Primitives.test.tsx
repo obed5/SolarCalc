@@ -6,7 +6,7 @@ import { Preloader } from '../ui/Preloader';
 import IssuePanel from '../domain/IssuePanel';
 import type { CalculationRun } from '@/types';
 
-describe('Atelier Heliotechnique UI Primitives & IssuePanel', () => {
+describe('Planche Vive UI Primitives & IssuePanel', () => {
     it('binds InputField label to input via htmlFor and exposes aria-invalid on error', () => {
         render(
             <InputField

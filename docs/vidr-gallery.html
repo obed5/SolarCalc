@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Galerie Comparative VIDR — SolarCalc</title>
+<style>
+  :root {
+    --bg: #f6f5f2;
+    --surface: #ffffff;
+    --surface-2: #efede8;
+    --ink: #161614;
+    --muted: #5c5b56;
+    --border: #dddad2;
+    --accent: #1d4ed8;
+    --accent-soft: #e8eefc;
+    --ok: #157347;
+    --ok-bg: #e7f6ee;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --err: #b91c1c;
+    --err-bg: #fee2e2;
+    --radius: 12px;
+    --shadow: 0 2px 10px rgba(0,0,0,.05);
+  }
+  [data-theme="dark"] {
+    --bg: #111214;
+    --surface: #191b1f;
+    --surface-2: #22252b;
+    --ink: #f2f2ef;
+    --muted: #a1a19a;
+    --border: #2e323a;
+    --accent: #60a5fa;
+    --accent-soft: #1b283d;
+    --ok: #4ade80;
+    --ok-bg: #132c1e;
+    --warn: #fbbf24;
+    --warn-bg: #33260d;
+    --err: #f87171;
+    --err-bg: #381515;
+    --shadow: 0 4px 18px rgba(0,0,0,.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  header {
+    position: sticky; top: 0; z-index: 30;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+  }
+  .header-row {
+    max-width: 1440px; margin: 0 auto;
+    display: flex; flex-wrap: wrap; gap: 16px;
+    align-items: center; justify-content: space-between;
+  }
+  .brand h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.02em; }
+  .brand p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+  .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 8px 13px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  .btn:hover { border-color: var(--ink); }
+  .btn-primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .btn-primary:hover { opacity: .9; }
+  .btn-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .notice-bar {
+    max-width: 1440px; margin: 16px auto 0; padding: 12px 18px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 4px solid var(--accent); border-radius: 8px;
+    font-size: 0.86rem; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between;
+  }
+  .toolbar {
+    max-width: 1440px; margin: 18px auto 0; padding: 0 24px;
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+    padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; cursor: pointer;
+  }
+  .chip.active { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .search-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type="search"], select, textarea {
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+    padding: 8px 12px; border-radius: 8px; font-size: 0.85rem; font-family: inherit;
+  }
+  main { max-width: 1440px; margin: 20px auto 80px; padding: 0 24px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 22px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    display: flex; flex-direction: column;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .card.selected-dir { border: 2px solid var(--ok); }
+  .card.in-compare { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .thumb-wrap {
+    position: relative; aspect-ratio: 16 / 10; background: var(--surface-2);
+    overflow: hidden; cursor: zoom-in; border-bottom: 1px solid var(--border);
+  }
+  .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-missing {
+    width: 100%; height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 20px; text-align: center;
+    background: var(--err-bg); color: var(--err); font-weight: 600; font-size: 0.85rem;
+  }
+  .badge-row {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; gap: 6px; pointer-events: none;
+  }
+  .badge {
+    font-size: 0.72rem; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+    background: rgba(20,20,20,.8); color: #fff; backdrop-filter: blur(4px);
+  }
+  .badge.err { background: var(--err); }
+  .badge.family { background: rgba(255,255,255,.92); color: #111; }
+  .card-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .card-head h2 { margin: 0; font-size: 1.08rem; line-height: 1.25; }
+  .dir-id { font-family: ui-monospace, monospace; font-size: 0.75rem; color: var(--muted); }
+  .concept { margin: 0; font-size: 0.88rem; color: var(--muted); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+  .swatch {
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--border); border-radius: 6px; padding: 3px 7px;
+    font-size: 0.74rem; font-family: ui-monospace, monospace; cursor: pointer;
+    background: var(--surface-2);
+  }
+  .swatch-dot { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.2); }
+  .meta-mini { font-size: 0.82rem; display: grid; gap: 4px; }
+  .meta-mini strong { color: var(--ink); }
+  .pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.8rem; }
+  .pros { background: var(--ok-bg); color: var(--ok); padding: 8px 10px; border-radius: 8px; }
+  .cons { background: var(--warn-bg); color: var(--warn); padding: 8px 10px; border-radius: 8px; }
+  .pros ul, .cons ul { margin: 4px 0 0; padding-left: 16px; }
+  .card-footer {
+    padding: 12px 18px; border-top: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    background: var(--surface-2);
+  }
+  .card-footer label { font-size: 0.8rem; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .ref-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ref-pill {
+    font-size: 0.74rem; padding: 2px 7px; border-radius: 4px;
+    background: var(--accent-soft); color: var(--accent); text-decoration: none; font-weight: 600;
+  }
+  .section-box {
+    margin-top: 40px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 22px;
+  }
+  .section-box h2 { margin-top: 0; font-size: 1.15rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 700; }
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.72);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--surface); color: var(--ink); border-radius: 14px;
+    max-width: 1120px; width: 100%; max-height: 92vh; overflow: auto;
+    border: 1px solid var(--border); padding: 22px; position: relative;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .modal-head h3 { margin: 0; }
+  .lightbox-img { width: 100%; max-height: 74vh; object-fit: contain; border-radius: 8px; background: #000; }
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 16px; }
+  .detail-item { background: var(--surface-2); padding: 12px 14px; border-radius: 8px; font-size: 0.86rem; }
+  .detail-item h4 { margin: 0 0 6px; font-size: 0.82rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .compare-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+  .combo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+  .output-pre {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; font-family: ui-monospace, monospace; font-size: 0.8rem;
+    white-space: pre-wrap; max-height: 240px; overflow: auto;
+  }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 200;
+    background: var(--ink); color: var(--surface); padding: 10px 16px;
+    border-radius: 8px; font-size: 0.85rem; opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 680px) {
+    .grid { grid-template-columns: 1fr; }
+    .pros-cons { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-row">
+    <div class="brand">
+      <h1 id="projectTitle">Galerie Comparative VIDR</h1>
+      <p id="projectMeta"></p>
+    </div>
+    <div class="header-actions">
+      <button class="btn" id="btnCompare" disabled>Comparer (0)</button>
+      <button class="btn" id="btnCombo">Proposer une combinaison</button>
+      <button class="btn" id="btnRefs">Références originales (<span id="refCount">0</span>)</button>
+      <button class="btn" id="btnDecision" disabled>Voir ma sélection</button>
+      <button class="btn" id="btnTheme" title="Basculer clair/sombre">Clair / Sombre</button>
+    </div>
+  </div>
+</header>
+
+<div style="padding: 0 24px;">
+  <div class="notice-bar">
+    <span><strong>Transparence VIDR :</strong> Les visuels des directions sont des <em>Images conceptuelles</em> (prévisualisations d'exploration) et non des captures d'un produit déjà développé.</span>
+    <span id="statsBadge"></span>
+  </div>
+</div>
+
+<div class="toolbar">
+  <div class="filters" id="familyFilters"></div>
+  <div class="search-group">
+    <select id="feasibilityFilter">
+      <option value="">Toute faisabilité</option>
+      <option value="Haute">Faisabilité : Haute</option>
+      <option value="Moyenne">Faisabilité : Moyenne</option>
+      <option value="Complexe">Faisabilité : Complexe</option>
+    </select>
+    <input type="search" id="searchInput" placeholder="Rechercher un concept, une police, une couleur..." />
+  </div>
+</div>
+
+<main>
+  <div class="grid" id="galleryGrid"></div>
+
+  <section class="section-box" id="refsSection">
+    <h2>Références visuelles originales collectées (VIDR)</h2>
+    <p style="font-size:.86rem;color:var(--muted);margin-top:0;">Toutes les sources ci-dessous sont des <strong>Références réelles</strong> vérifiées ayant nourri l'analyse créative en 15 axes (sans copie).</p>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nom & URL originale</th>
+            <th>Plateforme / Secteur</th>
+            <th>Statut & Date</th>
+            <th>Éléments intéressants & Enseignements</th>
+          </tr>
+        </thead>
+        <tbody id="refsTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Lightbox -->
+<div class="modal-backdrop" id="lightboxModal">
+  <div class="modal" style="max-width:1200px;">
+    <div class="modal-head">
+      <div>
+        <h3 id="lbTitle"></h3>
+        <small id="lbSubtitle" style="color:var(--muted);"></small>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="lbPrev">← Précédente</button>
+        <button class="btn" id="lbNext">Suivante →</button>
+        <button class="btn" data-close="lightboxModal">Fermer (Échap)</button>
+      </div>
+    </div>
+    <img id="lbImg" class="lightbox-img" alt="" />
+  </div>
+</div>
+
+<!-- Detail Modal (13 rubriques) -->
+<div class="modal-backdrop" id="detailModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="detailTitle"></h3>
+      <button class="btn" data-close="detailModal">Fermer</button>
+    </div>
+    <div id="detailContent"></div>
+  </div>
+</div>
+
+<!-- Compare Modal -->
+<div class="modal-backdrop" id="compareModal">
+  <div class="modal" style="max-width:1360px;">
+    <div class="modal-head">
+      <h3>Comparaison côte à côte</h3>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="btnClearCompare">Vider la comparaison</button>
+        <button class="btn" data-close="compareModal">Fermer</button>
+      </div>
+    </div>
+    <div class="compare-grid" id="compareContent"></div>
+  </div>
+</div>
+
+<!-- Combination Modal -->
+<div class="modal-backdrop" id="comboModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Proposer une combinaison de directions</h3>
+      <button class="btn" data-close="comboModal">Fermer</button>
+    </div>
+    <p style="font-size:.88rem;color:var(--muted);margin-top:0;">Sélectionnez les éléments que vous souhaitez combiner entre plusieurs directions artistiques pour générer une demande structurée.</p>
+    <div class="combo-grid">
+      <label>Direction de base (structure)<br/><select id="comboBase" style="width:100%;margin-top:4px;"></select></label>
+      <label>Palette chromatique<br/><select id="comboPalette" style="width:100%;margin-top:4px;"></select></label>
+      <label>Typographie<br/><select id="comboTypo" style="width:100%;margin-top:4px;"></select></label>
+      <label>Navigation & composants<br/><select id="comboNav" style="width:100%;margin-top:4px;"></select></label>
+      <label>Animations & interactions<br/><select id="comboMotion" style="width:100%;margin-top:4px;"></select></label>
+    </div>
+    <label style="display:block;font-size:.85rem;margin-top:8px;">Ajustements ou consignes complémentaires :<br/>
+      <textarea id="comboNotes" rows="3" style="width:100%;margin-top:4px;" placeholder="Ex. conserver la densité sobre de la base tout en adoptant le traitement photo plein cadre..."></textarea>
+    </label>
+    <div style="margin:12px 0;display:flex;gap:8px;">
+      <button class="btn btn-accent" id="btnCopyCombo">Copier la demande de combinaison</button>
+      <button class="btn" id="btnDownloadCombo">Télécharger (.md)</button>
+    </div>
+    <pre class="output-pre" id="comboOutput"></pre>
+  </div>
+</div>
+
+<!-- Decision Modal -->
+<div class="modal-backdrop" id="decisionModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Direction artistique sélectionnée</h3>
+      <button class="btn" data-close="decisionModal">Fermer</button>
+    </div>
+    <p style="font-size:.88rem;color:var(--muted);margin-top:0;">Copiez ou téléchargez ce bloc pour valider le jalon G1 et alimenter <code>docs/DESIGN_DECISION.md</code>.</p>
+    <div style="margin:12px 0;display:flex;gap:8px;">
+      <button class="btn btn-accent" id="btnCopyDecision">Copier la validation</button>
+      <button class="btn" id="btnDownloadDecision">Télécharger DESIGN_DECISION.md</button>
+    </div>
+    <pre class="output-pre" id="decisionOutput"></pre>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DATA = {"project":{"name":"SolarCalc","representativeScreen":"Fiche projet : étude (bilan, PV, batteries, onduleur), profil 24 h, cohérence devis ↔ étude, prix et retour sur investissement","productType":"Web app métier (SaaS B2B) — bureau d'études + commercial terrain","sector":"Énergie solaire hors réseau / hybride, RD Congo et Afrique centrale","vidrLevel":"Complet","stack":"Laravel 13 + Inertia 3 + React 19 + Tailwind 4 (Vite 8)","date":"2026-12-20"},"generatedAt":"2026-12-20T12:31:25.008Z","stats":{"totalDirections":10,"validImages":10,"missingImages":0,"totalReferences":15},"directions":[{"id":"DIR-01","name":"Courbe de Charge","family":"Suisse typographique / table-first","concept":"L'application se lit comme une note de calcul : grands chiffres noirs, filets, tableaux denses, un seul jaune solaire pour l'action et la production. Le chiffre est le héros, la décoration est nulle.","image":{"path":"vidr-assets/directions/dir-01-courbe-de-charge.png","status":"Image conceptuelle","alt":"Fiche projet en noir et blanc avec KPI géants, histogramme noir et jaune, tableau des modules et panneau de cohérence","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#FFFFFF","role":"Fond"},{"hex":"#111111","role":"Texte, filets, série « charge »"},{"hex":"#F2C200","role":"Action primaire, série « production PV », alerte (avec contour)"},{"hex":"#666666","role":"Texte secondaire"},{"hex":"#E5E5E5","role":"Séparateurs de lignes"}],"typography":{"display":"Schibsted Grotesk 800","body":"Schibsted Grotesk 400/500","mono":"Martian Mono (libellés, références, unités)"},"composition":"Navigation haute, contenu en deux colonnes 1fr / 330 px, bandeau de KPI séparé par filets, rayon 0 partout.","navigation":"Barre horizontale avec soulignement jaune épais + palette ⌘K ; plus de barre latérale.","components":"Tableaux denses (lignes 32 px, chiffres tabulaires alignés à droite), bloc noir pour les montants, boutons rectangulaires jaunes, statuts = carré plein / carré contouré + texte.","animations":"Quasi aucune : transitions de 120 ms sur couleur et soulignement ; barres qui montent une seule fois au premier rendu (désactivé si reduced-motion).","advantages":["Très lisible et sérieux pour un bureau d'études","Densité élevée sans fatigue","Implémentation légère (peu d'ombres, peu de rayons)","Impression et PDF quasi identiques à l'écran"],"limitations":["Froid pour un client final","Le jaune sur blanc doit toujours être doublé de noir (contraste)","Navigation haute limitée à ~8 entrées"],"feasibility":{"level":"Haute","notes":"Tokens + primitives existantes à restyler ; 2 polices @fontsource ; aucune nouvelle dépendance. La barre latérale d'AppLayout devient un header."},"referenceIds":["REF-003","REF-004","REF-010"],"referenceTransformation":"Des densités de tableau Carbon on garde la ligne 32 px et le tri accessible ; de Linear la navigation qui s'efface ; rien de leur style visuel n'est repris.","index":1,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-01-courbe-de-charge.png","alt":"Fiche projet en noir et blanc avec KPI géants, histogramme noir et jaune, tableau des modules et panneau de cohérence","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-02","name":"Harmattan","family":"Organique chaud / humaniste","concept":"La chaleur de la saison sèche : sable, terre cuite et indigo nuit. Une course du soleil en arc résume la production du jour. Pensé pour rassurer un client et un commercial, sans perdre les chiffres.","image":{"path":"vidr-assets/directions/dir-02-harmattan.png","status":"Image conceptuelle","alt":"Fiche projet sur fond sable avec arc solaire, cartes arrondies, histogramme indigo et aire orange","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#F3EBDD","role":"Fond sable"},{"hex":"#E9DCC6","role":"Barre latérale"},{"hex":"#FFF9F0","role":"Surface carte"},{"hex":"#B4532A","role":"Terre cuite : navigation active, marque"},{"hex":"#23264A","role":"Indigo nuit : texte fort, action primaire, série charge"},{"hex":"#E0892F","role":"Production solaire"},{"hex":"#2F5D3A","role":"Succès (avec libellé)"}],"typography":{"display":"Bricolage Grotesque 800","body":"Literata 400/600","mono":"aucune (chiffres tabulaires de Literata)"},"composition":"Barre latérale sable, grille 330 px + flexible, cartes à rayon 22 px, pastilles en pilule.","navigation":"Barre latérale classique avec entrée active en pilule terre cuite ; icônes Iconoir.","components":"Arc solaire (jauge signature), cartes douces, pilules « Oui / À revoir », bouton pilule indigo, aire de production.","animations":"Le soleil glisse sur l'arc jusqu'à la valeur (600 ms, ease-out) ; cartes qui apparaissent en fondu échelonné.","advantages":["Identité forte, chaleureuse et locale","Très bon support de vente face au client","Serif de lecture agréable dans les rapports"],"limitations":["Moins dense : les tableaux longs (catalogue, admin) demandent une variante compacte","Serif en corps d'interface : à valider sur écrans bas de gamme","Rayons généreux = plus de place perdue"],"feasibility":{"level":"Haute","notes":"Restylage des primitives ; composant SVG d'arc à créer ; Iconoir (nouvelle dépendance légère) ou SVG maison."},"referenceIds":["REF-007","REF-006","REF-002"],"referenceTransformation":"De Wave la simplicité qui cache la complexité ; d'Enphase l'idée d'un résumé de production en un coup d'œil, retraduite en arc solaire plutôt qu'en flux.","index":2,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-02-harmattan.png","alt":"Fiche projet sur fond sable avec arc solaire, cartes arrondies, histogramme indigo et aire orange","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-03","name":"Salle de Contrôle","family":"Sombre instrumentation / SCADA","concept":"Un poste de supervision : fond nuit, rail d'icônes, tiroir de projets, flux d'énergie animé, statuts PASS / WARN monospaces. Pour l'ingénieur qui enchaîne les études.","image":{"path":"vidr-assets/directions/dir-03-salle-de-controle.png","status":"Image conceptuelle","alt":"Interface sombre avec rail, liste de projets, KPI avec jauges, schéma de flux d'énergie et histogramme","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#0E1116","role":"Fond"},{"hex":"#161B23","role":"Panneaux"},{"hex":"#E6EAF0","role":"Texte"},{"hex":"#FFB020","role":"Ambre : PV, sélection, alerte"},{"hex":"#3DDC97","role":"Batterie / succès"},{"hex":"#4CC9F0","role":"Charges"},{"hex":"#FF5D5D","role":"Erreur"}],"typography":{"display":"Chivo 800","body":"Chivo 400","mono":"Chivo Mono"},"composition":"Rail 60 px + tiroir contextuel 250 px + contenu en panneaux ; tout est encadré.","navigation":"Rail d'icônes (Carbon icons) + tiroir qui change selon le module (projets, étapes de l'étude).","components":"Panneaux bordés, jauges linéaires sous KPI, schéma de flux SVG, statuts monospaces, indicateur hors ligne / synchro.","animations":"Tirets qui défilent sur les flux (désactivés si reduced-motion), jauges qui se remplissent.","advantages":["Très efficace pour un usage intensif","Le tiroir d'étapes rend le parcours d'étude évident","Le flux d'énergie explique le système d'un coup d'œil"],"limitations":["Mode sombre peu lisible en plein soleil (terrain)","Rapports et PDF doivent rester clairs : deux thèmes à maintenir","Proche de l'ancienne piste « Tableau de Poste Nocturne » déjà écartée"],"feasibility":{"level":"Moyenne","notes":"Nouveau shell (rail + tiroir) dans AppLayout ; thème clair obligatoire pour l'impression ; @carbon/icons-react en dépendance."},"referenceIds":["REF-006","REF-012","REF-004"],"referenceTransformation":"Du graphe d'énergie Enphase on garde l'idée de nœuds reliés ; des tokens data-viz Atlassian la règle « jamais la couleur seule » (PASS/WARN écrits).","index":3,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-03-salle-de-controle.png","alt":"Interface sombre avec rail, liste de projets, KPI avec jauges, schéma de flux d'énergie et histogramme","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-04","name":"Planche Bleue","family":"Plan technique / cyanotype","concept":"Chaque écran est une planche d'ingénieur : grille millimétrée, schéma de principe tracé, cotations et cartouche à droite qui porte les chiffres et le devis. L'application montre le système qu'elle dimensionne.","image":{"path":"vidr-assets/directions/dir-04-planche-bleue.png","status":"Image conceptuelle","alt":"Planche bleue avec schéma unifilaire, cotations, histogramme et cartouche de chiffres à droite","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#0B2E59","role":"Fond cyanotype"},{"hex":"#EAF2FF","role":"Traits, texte, surface du cartouche final"},{"hex":"#9EC1EE","role":"Annotations"},{"hex":"#7FB5FF","role":"Production PV"},{"hex":"#FFC857","role":"Alerte (à introduire, absente de la maquette)"}],"typography":{"display":"Familjen Grotesk 700","body":"Familjen Grotesk 400","mono":"Overpass Mono"},"composition":"Feuille encadrée : zone de dessin + cartouche 290 px ; grille 20 px en fond.","navigation":"Barre haute avec onglet encadré ; numérotation des planches comme sous-navigation (01 / 04).","components":"Schéma unifilaire vivant (réutilise les symboles IEC du module CAD), cotations, cartouche, statuts ✓ / △.","animations":"Tracé progressif des traits (stroke-dashoffset) à l'ouverture ; sinon statique.","advantages":["Signature unique et cohérente avec le module schémas électriques","Rend visible ce qui est vendu","Excellent pour les présentations techniques"],"limitations":["Fond foncé saturé : fatigue sur de longues saisies","Le schéma exige des données complètes (sinon état vide à concevoir)","Formulaires et tableaux à repenser en « planche claire »"],"feasibility":{"level":"Complexe","notes":"Génération du schéma par projet à partir des runs ; deux modes (planche sombre / saisie claire) ; aucune dépendance obligatoire."},"referenceIds":["REF-009","REF-012"],"referenceTransformation":"De HelioScope l'idée que l'outil de conception montre la géométrie réelle ; transposé en schéma électrique au lieu d'une carte.","index":4,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-04-planche-bleue.png","alt":"Planche bleue avec schéma unifilaire, cotations, histogramme et cartouche de chiffres à droite","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-05","name":"Terrain","family":"Mobile d'abord / haute lisibilité","concept":"Conçu pour le commercial debout au soleil : contraste maximal, chiffres énormes, boutons ± de 52 px, barre d'onglets, encaissement mobile money en un geste. Le bureau hérite de cette clarté.","image":{"path":"vidr-assets/directions/dir-05-terrain.png","status":"Image conceptuelle","alt":"Deux écrans mobiles : résultat du dimensionnement rapide avec boutons plus et moins, et vérification du devis avec acompte mobile money","screenType":"Dimensionnement rapide + devis (mobile 360 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#FFFFFF","role":"Fond"},{"hex":"#0A0A0A","role":"Texte, bordures 2 px, blocs prix"},{"hex":"#00A35C","role":"Action principale, succès"},{"hex":"#E08A00","role":"Alerte (avec pictogramme)"},{"hex":"#E7ECE8","role":"Fond hors appareil / bureau"}],"typography":{"display":"Atkinson Hyperlegible Next 800","body":"Atkinson Hyperlegible Next 400/600","mono":"Atkinson Hyperlegible Mono"},"composition":"Colonne unique, cartes bordées 2 px, bouton d'action collé en bas ; sur bureau : colonne → grille 2–3 colonnes.","navigation":"Barre d'onglets en bas (mobile) devenant une colonne d'icônes + libellés (bureau).","components":"Ajusteurs ±, sélecteur de moyen de paiement en segments, gros CTA, pastilles ✓ / ! avec texte.","animations":"Retour tactile court (scale .98, 80 ms) ; aucune animation décorative.","advantages":["Meilleure accessibilité (police conçue pour la basse vision)","Taillé pour le terrain, la lumière forte et les téléphones modestes","Prolonge naturellement le mode rapide 4 étapes"],"limitations":["Peu expressif côté marque","Sur grand écran, risque d'aspect « agrandi » si la grille n'est pas soignée","Densité faible pour le catalogue et l'administration"],"feasibility":{"level":"Haute","notes":"Refonte responsive de toutes les pages ; aucune dépendance ; police @fontsource. Le reste du bureau doit recevoir un mode « compact »."},"referenceIds":["REF-007","REF-008","REF-001"],"referenceTransformation":"De Wave et du Kazi de Sun King l'exigence terrain ; d'Aurora Sales Mode l'idée d'un mode vente sur tablette, en version téléphone et hors ligne.","index":5,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-05-terrain.png","alt":"Deux écrans mobiles : résultat du dimensionnement rapide avec boutons plus et moins, et vérification du devis avec acompte mobile money","status":"Image conceptuelle","screenType":"Dimensionnement rapide + devis (mobile 360 px)","reason":null}},{"id":"DIR-06","name":"Rapport d'Énergie","family":"Éditorial magazine","concept":"Chaque étude devient un article : titre en serif, chapeau qui raconte le résultat, chiffres en grand corps, figure numérotée. Ce que voit l'ingénieur est déjà la proposition client.","image":{"path":"vidr-assets/directions/dir-06-rapport-energie.png","status":"Image conceptuelle","alt":"Page éditoriale avec grand titre serif, chapeau, chiffres en serif, figure de production et colonne proposition","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#F7F4EC","role":"Papier"},{"hex":"#1B2A21","role":"Encre"},{"hex":"#1F3B2D","role":"Vert forêt : action, série charge"},{"hex":"#E8742B","role":"Orange : surtitres, production, alerte"},{"hex":"#D8D1BF","role":"Filets"}],"typography":{"display":"Newsreader 400 (italique pour l'accent)","body":"Figtree 400/500","mono":"aucune"},"composition":"Marges larges (56 px), colonne de lecture + colonne latérale à filet, figures légendées.","navigation":"Barre haute discrète alignée à droite ; navigation de section par ancre dans la page.","components":"Chapeau généré depuis les résultats, chiffres serif, citation de ROI, figures numérotées, bouton rectangulaire vert.","animations":"Fondu de lecture à l'arrivée ; aucune sur les données.","advantages":["Écran = PDF client : cohérence parfaite devis ↔ étude","Très haut de gamme pour la vente","Lisible par un non-technicien"],"limitations":["Peu adapté aux écrans de saisie et listes","Le chapeau doit être généré sans inventer : texte basé uniquement sur les sorties du moteur","Moins de données visibles d'un coup"],"feasibility":{"level":"Moyenne","notes":"Deux registres : éditorial (projet, devis, rapports) et outil (saisie, listes). Génération de phrases à partir des runs, sans dépendance."},"referenceIds":["REF-001","REF-002","REF-011"],"referenceTransformation":"Des propositions défilantes d'Aurora et OpenSolar on garde le récit continu ; de la marque Kraken la voix unifiée ; la mise en page vient de la presse, pas d'eux.","index":6,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-06-rapport-energie.png","alt":"Page éditoriale avec grand titre serif, chapeau, chiffres en serif, figure de production et colonne proposition","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-07","name":"Lumen","family":"Minimal contemporain / outil clavier","concept":"Un outil calme et rapide : navigation qui s'efface, liste + détail côte à côte, palette de commandes qui sait convertir un devis ou un montant. Le bleu n'est utilisé que pour la production et la sélection.","image":{"path":"vidr-assets/directions/dir-07-lumen.png","status":"Image conceptuelle","alt":"Interface claire en trois colonnes avec palette de commandes ouverte sur « convertir »","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#FBFBFA","role":"Fond"},{"hex":"#FFFFFF","role":"Surface"},{"hex":"#18181B","role":"Texte"},{"hex":"#2F5BFF","role":"Production PV, sélection, focus"},{"hex":"#FFB800","role":"Marque (point solaire), alerte"},{"hex":"#EEEEEC","role":"Bordures douces"}],"typography":{"display":"Onest 600","body":"Onest 400/500","mono":"Geist Mono"},"composition":"Trois volets : navigation 220 px, liste 330 px, détail flexible ; bordures 1 px très claires, rayon 10–14 px.","navigation":"Barre latérale sobre + vue liste/détail + palette ⌘K (actions et calculs).","components":"Palette de commandes, lignes de liste sélectionnables, KPI en grille à filets internes, pastilles discrètes.","animations":"Ouverture de palette 140 ms ; changement de détail en fondu croisé 100 ms.","advantages":["Très rapide pour l'utilisateur expert","Moderne et durable","Liste + détail supprime beaucoup d'allers-retours"],"limitations":["Peu distinctif : proche des outils SaaS génériques","Palette ⌘K peu découvrable pour des débutants","Trois volets difficiles sous 1024 px"],"feasibility":{"level":"Moyenne","notes":"Palette de commandes à construire (cmdk ou maison) ; restructuration des pages Index en liste/détail."},"referenceIds":["REF-005","REF-004"],"referenceTransformation":"Du rafraîchissement Linear 2026 : bordures adoucies et navigation en retrait ; appliqué à un outil d'ingénierie et non copié.","index":7,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-07-lumen.png","alt":"Interface claire en trois colonnes avec palette de commandes ouverte sur « convertir »","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-08","name":"Bento Solaire","family":"Grille bento / optimiste","concept":"Une mosaïque de tuiles de tailles différentes, chacune répondant à une question (combien ? quand ? est-ce juste ?). Vert profond, jaune soleil, illustrations simples : l'énergie est une bonne nouvelle.","image":{"path":"vidr-assets/directions/dir-08-bento-solaire.png","status":"Image conceptuelle","alt":"Grille bento avec tuile verte au soleil illustré, tuile jaune de prix, tuiles de KPI et graphique","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#FFF8EA","role":"Fond crème"},{"hex":"#0F5132","role":"Vert profond : marque, action, série charge"},{"hex":"#FFD23F","role":"Jaune soleil : prix, illustration"},{"hex":"#FFB703","role":"Production PV"},{"hex":"#10241A","role":"Texte, tuile de contrôle"},{"hex":"#E6F4EA","role":"Tuile secondaire"}],"typography":{"display":"Syne 800","body":"DM Sans 400/500","mono":"aucune"},"composition":"Grille 6 colonnes, tuiles de rayon 26 px, tailles variables selon l'importance.","navigation":"Pilules horizontales en haut ; pas de barre latérale.","components":"Tuiles bento, illustration solaire, coches rondes, pilules de navigation.","animations":"Tuiles qui apparaissent en cascade ; soleil qui tourne lentement au survol.","advantages":["Très accueillant, bon pour les tableaux de bord et la vente","Hiérarchie claire par la taille des tuiles"],"limitations":["Tendance très répandue en 2024–2026 : risque de banalité","Syne étirée peu lisible pour les chiffres longs (CDF)","Ne s'applique pas bien aux formulaires et listes"],"feasibility":{"level":"Haute","notes":"Grille CSS ; aucune dépendance ; changement de police d'affichage à tester sur montants CDF."},"referenceIds":["REF-011","REF-002"],"referenceTransformation":"De la marque Kraken l'optimisme assumé ; d'OpenSolar le « Quick Quote » en une page ; traduit en tuiles.","index":8,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-08-bento-solaire.png","alt":"Grille bento avec tuile verte au soleil illustré, tuile jaune de prix, tuiles de KPI et graphique","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-09","name":"Chantier","family":"Néo-brutalisme","concept":"Signalétique de chantier : bordures épaisses, ombres dures, jaune sécurité, étiquettes noires. Rien n'est caché, tout est cliquable et franc.","image":{"path":"vidr-assets/directions/dir-09-chantier-neo-brutal.png","status":"Image conceptuelle","alt":"Interface néo-brutale avec cadres noirs épais, ombres décalées, titres en capitales et boutons orange","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#FFF8E1","role":"Fond"},{"hex":"#000000","role":"Traits 3 px, ombres, texte"},{"hex":"#FFCE00","role":"Jaune sécurité : sélection, production"},{"hex":"#FF5A1F","role":"Action primaire"},{"hex":"#7CFF8A","role":"Succès (avec « OK »)"}],"typography":{"display":"Archivo Black","body":"Work Sans 400/500/700","mono":"Space Mono"},"composition":"Blocs empilés avec ombre portée 6 px, titres en capitales, deux colonnes.","navigation":"Barre haute encadrée, élément actif en bloc jaune.","components":"Étiquettes noires, boutons à ombre dure, puces OK / !! encadrées.","animations":"Pression : l'ombre disparaît et le bloc se décale de 3 px.","advantages":["Mémorable et très contrasté","Affordances évidentes"],"limitations":["Fatigant sur des journées de saisie","Image peu « bureau d'études » pour des clients institutionnels","Effet de mode déjà daté"],"feasibility":{"level":"Haute","notes":"Purement CSS ; aucune dépendance."},"referenceIds":["REF-008"],"referenceTransformation":"Retient seulement l'esprit terrain du Kazi ; le langage brutal est une proposition originale.","index":9,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-09-chantier-neo-brutal.png","alt":"Interface néo-brutale avec cadres noirs épais, ombres décalées, titres en capitales et boutons orange","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}},{"id":"DIR-10","name":"Photon","family":"Produit premium / spectre","concept":"Un en-tête nuit d'où « sortent » les cartes, souligné d'un filet spectral (orange → rose → violet → turquoise) qui code les quatre sous-systèmes : charge, PV, stockage, conversion. Les étapes de l'étude sont toujours visibles en pilules.","image":{"path":"vidr-assets/directions/dir-10-photon.png","status":"Image conceptuelle","alt":"En-tête sombre avec titre, étapes en pilules, cartes KPI qui chevauchent l'en-tête et filet multicolore","screenType":"Fiche projet (bureau 1280 px)","productionMode":"Maquette HTML/CSS capturée"},"palette":[{"hex":"#101828","role":"En-tête nuit, texte, action primaire"},{"hex":"#EEF1F6","role":"Fond"},{"hex":"#FF9F1C","role":"Spectre 1 : charge / étape en cours"},{"hex":"#FF4D6D","role":"Spectre 2 : PV"},{"hex":"#8B5CF6","role":"Spectre 3 : stockage"},{"hex":"#2DD4BF","role":"Spectre 4 : conversion"}],"typography":{"display":"Unbounded 600","body":"Plus Jakarta Sans 400/500/600","mono":"aucune"},"composition":"Bandeau sombre + cartes qui le chevauchent, grille 1.6fr / 1fr, rayon 16 px, ombres douces.","navigation":"Barre haute dans le bandeau ; stepper d'étude en pilules à droite du titre.","components":"Cartes surélevées, stepper en pilules, coches carrées arrondies, barres en dégradé.","animations":"Le filet spectral se remplit selon l'avancement de l'étude ; cartes qui montent de 8 px à l'arrivée.","advantages":["Aspect premium et moderne","Codage couleur des sous-systèmes réutilisable partout","Stepper rend l'avancement explicite"],"limitations":["Dégradés et quatre teintes vives : risque décoratif","Unbounded très large, à réserver aux titres","Plus proche des codes SaaS génériques"],"feasibility":{"level":"Haute","notes":"Tokens + nouvel en-tête de page partagé ; aucune dépendance."},"referenceIds":["REF-012","REF-013","REF-001"],"referenceTransformation":"Des tokens data-viz Atlassian : une couleur par catégorie stable et jamais seule ; le reste est original.","index":10,"imageResolved":{"exists":true,"src":"vidr-assets/directions/dir-10-photon.png","alt":"En-tête sombre avec titre, étapes en pilules, cartes KPI qui chevauchent l'en-tête et filet multicolore","status":"Image conceptuelle","screenType":"Fiche projet (bureau 1280 px)","reason":null}}],"references":[{"id":"REF-001","name":"Aurora Solar — Sales Mode","url":"https://aurorasolar.com/sales-mode","platform":"Site produit","sector":"Logiciel solaire","category":"B. UI/UX & Product","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Proposition défilante continue pensée pour tablette, utilisée face au client.","takeaways":"Séparer clairement le mode vente (récit) du mode ingénierie (saisie).","captureResolved":null},{"id":"REF-002","name":"OpenSolar — Sales Machine","url":"https://www.opensolar.com/sales-machine/","platform":"Site produit","sector":"Logiciel solaire","category":"B. UI/UX & Product","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Propositions Swipe / Scroll / Quick Quote selon le contexte de vente.","takeaways":"Un devis rapide en une page est un format à part entière.","captureResolved":null},{"id":"REF-003","name":"Carbon Design System — Data table usage","url":"https://carbondesignsystem.com/components/data-table/usage/","platform":"Design system","sector":"Logiciel d'entreprise","category":"E. Design Systems & Frontend","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Densités de ligne 24/32/48/64 px, tri accessible (aria-sort).","takeaways":"Offrir une densité compacte pour catalogue et administration.","captureResolved":null},{"id":"REF-004","name":"Carbon Design System — Data table style","url":"https://carbondesignsystem.com/components/data-table/style","platform":"Design system","sector":"Logiciel d'entreprise","category":"E. Design Systems & Frontend","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Spécifications de styles et d'espacements des tableaux.","takeaways":"Chiffres alignés à droite, en-têtes discrets, séparateurs fins.","captureResolved":null},{"id":"REF-005","name":"Linear — UI refresh (changelog mars 2026)","url":"https://linear.app/changelog/2026-03-12-ui-refresh","platform":"Changelog produit","sector":"Outil SaaS","category":"B. UI/UX & Product","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Bordures adoucies, navigation en retrait, moins d'icônes.","takeaways":"Réduire le bruit visuel du shell pour laisser parler le contenu.","captureResolved":null},{"id":"REF-006","name":"Enphase — nouvelle application mobile","url":"https://enphase.com/blog/introducing-new-enphase-mobile-app","platform":"Blog produit","sector":"Onduleurs / monitoring solaire","category":"F. Références sectorielles","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Page d'état centrée sur le flux d'énergie (production, stockage, consommation).","takeaways":"Un schéma de flux explique un système mieux qu'un tableau de chiffres.","captureResolved":null},{"id":"REF-007","name":"Rest of World — Wave et le mobile money en Afrique francophone","url":"https://restofworld.org/2022/how-wave-is-disrupting-francophone-africas-mobile-money-market/","platform":"Presse","sector":"Fintech Afrique","category":"F. Références sectorielles","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Interface très simple inspirée des messageries, la complexité reste côté produit.","takeaways":"Pour les utilisateurs terrain : peu d'écrans, gros chiffres, langage direct.","captureResolved":null},{"id":"REF-008","name":"LeapFrog — Sun King (agents Kazi)","url":"https://leapfroginvest.com/company/sun-king/","platform":"Fiche investisseur","sector":"Solaire hors réseau Afrique","category":"F. Références sectorielles","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Réseau d'agents de vente terrain équipés d'une application (pas d'étude de design publique trouvée).","takeaways":"Le commercial terrain est un utilisateur de premier rang, pas un cas secondaire.","captureResolved":null},{"id":"REF-009","name":"HelioScope (Aurora Solar)","url":"https://helioscope.aurorasolar.com/?p=1218","platform":"Site produit","sector":"Logiciel solaire","category":"F. Références sectorielles","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Conception dans le navigateur sur fond de carte, la géométrie réelle est l'interface.","takeaways":"Montrer l'objet conçu (ici le schéma électrique) plutôt que de le décrire.","captureResolved":null},{"id":"REF-010","name":"Linear — Behind the latest design refresh","url":"https://linear.app/now/behind-the-latest-design-refresh","platform":"Article de conception","sector":"Outil SaaS","category":"C. Visual Identity & Art Direction","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Raisonnement derrière la réduction du contraste du chrome et la hiérarchie.","takeaways":"La hiérarchie vient du contenu, pas des cadres.","captureResolved":null},{"id":"REF-011","name":"Kraken — Brand","url":"https://kraken.tech/brand","platform":"Site de marque","sector":"Énergie / logiciel","category":"C. Visual Identity & Art Direction","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"La marque pensée comme un système d'exploitation cohérent.","takeaways":"Une même voix et une même grammaire visuelle de l'écran au document.","captureResolved":null},{"id":"REF-012","name":"Atlassian — Data visualization color","url":"https://atlassian.design/foundations/color/data-visualization-color","platform":"Design system","sector":"Logiciel d'entreprise","category":"E. Design Systems & Frontend","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Tokens de couleurs catégorielles et règle de ne pas dépendre de la couleur seule.","takeaways":"Une couleur stable par sous-système (charge, PV, stockage, conversion) + libellé.","captureResolved":null},{"id":"REF-013","name":"Material Design — Duration & easing (archive M1)","url":"https://m1.material.io/motion/duration-easing.html","platform":"Design system","sector":"Généraliste","category":"D. Motion & Interaction","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Durées courtes pour les petites transitions, courbes d'accélération standard.","takeaways":"Garder les transitions d'interface entre 100 et 250 ms.","captureResolved":null},{"id":"REF-014","name":"Enphase — Energy graph overview (support)","url":"https://www4.enphase.com/en-au/support/how-do-i-use-energy-graph-overview-screen","platform":"Aide produit","sector":"Onduleurs / monitoring solaire","category":"F. Références sectorielles","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Graphe d'énergie horaire production / consommation.","takeaways":"Le profil 24 h charge vs production est le graphique de référence du métier.","captureResolved":null},{"id":"REF-015","name":"Aurora Solar — Sales Mode overview (aide)","url":"https://help.aurorasolar.com/hc/en-us/articles/4406006770067-Sales-Mode-Overview","platform":"Aide produit","sector":"Logiciel solaire","category":"B. UI/UX & Product","status":"Référence réelle","verifiedAt":"2026-12-20","highlights":"Fonctionnement du mode vente orienté iPad.","takeaways":"Prévoir une présentation client depuis la fiche projet.","captureResolved":null}]};
+const state = {
+  family: "Toutes",
+  feasibility: "",
+  query: "",
+  compareIds: new Set(),
+  selectedId: null,
+  lightboxIdx: 0
+};
+
+const refMap = new Map(DATA.references.map(r => [r.id, r]));
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+function copyText(txt, label) {
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(txt).then(() => showToast(label || "Copié !"));
+  } else {
+    showToast("Copiez le texte depuis le cadre.");
+  }
+}
+
+function downloadMd(filename, content) {
+  const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function initHeader() {
+  document.getElementById("projectTitle").textContent = "Galerie VIDR — " + (DATA.project.name || "Projet");
+  document.getElementById("projectMeta").textContent = [
+    DATA.project.productType,
+    DATA.project.sector,
+    DATA.project.vidrLevel ? "VIDR " + DATA.project.vidrLevel : null
+  ].filter(Boolean).join(" · ");
+  document.getElementById("refCount").textContent = DATA.stats.totalReferences;
+  document.getElementById("statsBadge").innerHTML =
+    `<strong>${DATA.stats.totalDirections}</strong> directions · <strong>${DATA.stats.validImages}</strong> images générées` +
+    (DATA.stats.missingImages > 0 ? ` · <strong style="color:var(--err);">${DATA.stats.missingImages} manquante(s)</strong>` : "");
+}
+
+function initFilters() {
+  const families = ["Toutes", ...new Set(DATA.directions.map(d => d.family).filter(Boolean))];
+  const wrap = document.getElementById("familyFilters");
+  wrap.innerHTML = "";
+  families.forEach(fam => {
+    const b = document.createElement("button");
+    b.className = "chip" + (state.family === fam ? " active" : "");
+    b.textContent = fam;
+    b.onclick = () => { state.family = fam; initFilters(); renderGrid(); };
+    wrap.appendChild(b);
+  });
+}
+
+function filteredDirections() {
+  return DATA.directions.filter(d => {
+    if (state.family !== "Toutes" && d.family !== state.family) return false;
+    if (state.feasibility && !(d.feasibility?.level || "").toLowerCase().includes(state.feasibility.toLowerCase())) return false;
+    if (state.query) {
+      const hay = JSON.stringify(d).toLowerCase();
+      if (!hay.includes(state.query.toLowerCase())) return false;
+    }
+    return true;
+  });
+}
+
+function renderGrid() {
+  const grid = document.getElementById("galleryGrid");
+  const list = filteredDirections();
+  if (!list.length) {
+    grid.innerHTML = '<p style="color:var(--muted);">Aucune direction ne correspond à ces filtres.</p>';
+    return;
+  }
+  grid.innerHTML = list.map(d => {
+    const img = d.imageResolved;
+    const isSel = state.selectedId === d.id;
+    const isCmp = state.compareIds.has(d.id);
+    const swatches = (d.palette || []).map(c =>
+      `<span class="swatch" title="Cliquer pour copier ${c.hex}" onclick="copyText('${c.hex}', 'Couleur ${c.hex} copiée')"><span class="swatch-dot" style="background:${c.hex}"></span>${c.hex}</span>`
+    ).join("");
+    const refs = (d.referenceIds || []).map(rid => {
+      const r = refMap.get(rid);
+      return r ? `<a class="ref-pill" href="${r.url}" target="_blank" rel="noopener">${rid} · ${r.name}</a>`
+               : `<span class="ref-pill">${rid}</span>`;
+    }).join("");
+
+    return `
+    <article class="card ${isSel ? "selected-dir" : ""} ${isCmp ? "in-compare" : ""}">
+      <div class="thumb-wrap" onclick="openLightbox('${d.id}')">
+        ${img.exists
+          ? `<img src="${img.src}" alt="${img.alt}" loading="lazy" />`
+          : `<div class="thumb-missing">IMAGE MANQUANTE — PROPOSITION INCOMPLÈTE<br/><small>${img.reason || ""}</small></div>`
+        }
+        <div class="badge-row">
+          <span class="badge ${img.exists ? "" : "err"}">${img.exists ? img.status : "Image manquante"}</span>
+          <span class="badge family">${d.family || "Direction"}</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="dir-id">${d.id} · ${img.screenType}</div>
+            <h2>${d.name}</h2>
+          </div>
+          <span class="chip" style="cursor:default;">Faisabilité : ${d.feasibility?.level || "N/A"}</span>
+        </div>
+        <p class="concept">${d.concept || ""}</p>
+        <div class="swatches">${swatches}</div>
+        <div class="meta-mini">
+          <div><strong>Typographie :</strong> ${d.typography?.display || ""} / ${d.typography?.body || ""}</div>
+          <div><strong>Navigation :</strong> ${d.navigation || ""}</div>
+        </div>
+        <div class="pros-cons">
+          <div class="pros"><strong>Avantages</strong><ul>${(d.advantages || []).slice(0,2).map(x => `<li>${x}</li>`).join("")}</ul></div>
+          <div class="cons"><strong>Limites</strong><ul>${(d.limitations || []).slice(0,2).map(x => `<li>${x}</li>`).join("")}</ul></div>
+        </div>
+        <div class="ref-pills">${refs}</div>
+      </div>
+      <div class="card-footer">
+        <label><input type="checkbox" ${isCmp ? "checked" : ""} onchange="toggleCompare('${d.id}')" /> Comparer</label>
+        <div style="display:flex;gap:6px;">
+          <button class="btn" onclick="openDetail('${d.id}')">13 rubriques</button>
+          <button class="btn ${isSel ? "btn-accent" : "btn-primary"}" onclick="selectDirection('${d.id}')">${isSel ? "✓ Sélectionnée" : "Sélectionner"}</button>
+        </div>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+function renderRefsTable() {
+  const tbody = document.getElementById("refsTableBody");
+  tbody.innerHTML = DATA.references.map(r => `
+    <tr>
+      <td><code>${r.id}</code></td>
+      <td>
+        <strong>${r.name}</strong><br/>
+        <a href="${r.url}" target="_blank" rel="noopener" style="color:var(--accent);word-break:break-all;">${r.url}</a>
+        ${r.captureResolved ? `<div style="margin-top:6px;"><span class="badge" style="position:static;background:var(--ok);font-size:.68rem;">Capture de référence</span><br/><img src="${r.captureResolved}" alt="Capture réelle — ${r.name}" style="margin-top:4px;width:160px;height:96px;object-fit:cover;border-radius:6px;border:1px solid var(--border);" /></div>` : ""}
+      </td>
+      <td>${r.platform || ""}<br/><small style="color:var(--muted);">${r.sector || ""} · ${r.category || ""}</small></td>
+      <td><strong>${r.captureResolved ? "Capture de référence" : (r.status || "Référence réelle")}</strong><br/><small style="color:var(--muted);">Vérifiée le ${r.verifiedAt || "N/A"}</small></td>
+      <td>${r.highlights || ""}<br/><small style="color:var(--muted);"><em>Enseignement :</em> ${r.takeaways || ""}</small></td>
+    </tr>
+  `).join("");
+}
+
+window.openLightbox = function(id) {
+  const idx = DATA.directions.findIndex(d => d.id === id);
+  if (idx < 0) return;
+  state.lightboxIdx = idx;
+  updateLightbox();
+  document.getElementById("lightboxModal").classList.add("open");
+};
+
+function updateLightbox() {
+  const d = DATA.directions[state.lightboxIdx];
+  document.getElementById("lbTitle").textContent = `${d.id} — ${d.name} (${d.family})`;
+  document.getElementById("lbSubtitle").textContent = `${d.imageResolved.status} · ${d.imageResolved.screenType}`;
+  const imgEl = document.getElementById("lbImg");
+  if (d.imageResolved.exists) {
+    imgEl.src = d.imageResolved.src;
+    imgEl.style.display = "block";
+  } else {
+    imgEl.src = "";
+    imgEl.style.display = "none";
+  }
+}
+
+window.openDetail = function(id) {
+  const d = DATA.directions.find(x => x.id === id);
+  if (!d) return;
+  document.getElementById("detailTitle").textContent = `${d.id} — ${d.name} (${d.family})`;
+  const refsHtml = (d.referenceIds || []).map(rid => {
+    const r = refMap.get(rid);
+    return r ? `<li><a href="${r.url}" target="_blank" rel="noopener" style="color:var(--accent);">${rid} — ${r.name}</a> (${r.platform})</li>` : `<li>${rid}</li>`;
+  }).join("");
+
+  document.getElementById("detailContent").innerHTML = `
+    ${d.imageResolved.exists ? `<img src="${d.imageResolved.src}" style="width:100%;max-height:380px;object-fit:cover;border-radius:10px;border:1px solid var(--border);" alt="${d.imageResolved.alt}" />` : `<div class="thumb-missing" style="height:140px;border-radius:10px;">IMAGE MANQUANTE</div>`}
+    <div class="detail-grid">
+      <div class="detail-item"><h4>2. Concept et intention</h4><p>${d.concept || ""}</p></div>
+      <div class="detail-item"><h4>4. Palette chromatique</h4>${(d.palette || []).map(c => `<div><code>${c.hex}</code> — ${c.role}</div>`).join("")}</div>
+      <div class="detail-item"><h4>5. Typographies</h4><p><strong>Titres :</strong> ${d.typography?.display || ""}<br/><strong>Corps :</strong> ${d.typography?.body || ""}<br/><strong>Chiffres/Mono :</strong> ${d.typography?.mono || "N/A"}</p></div>
+      <div class="detail-item"><h4>6. Composition</h4><p>${d.composition || ""}</p></div>
+      <div class="detail-item"><h4>7. Navigation</h4><p>${d.navigation || ""}</p></div>
+      <div class="detail-item"><h4>8. Composants caractéristiques</h4><p>${d.components || ""}</p></div>
+      <div class="detail-item"><h4>9. Animations & interactions</h4><p>${d.animations || ""}</p></div>
+      <div class="detail-item"><h4>10. Avantages</h4><ul>${(d.advantages || []).map(x => `<li>${x}</li>`).join("")}</ul></div>
+      <div class="detail-item"><h4>11. Limites</h4><ul>${(d.limitations || []).map(x => `<li>${x}</li>`).join("")}</ul></div>
+      <div class="detail-item"><h4>12. Faisabilité technique (${d.feasibility?.level || ""})</h4><p>${d.feasibility?.notes || ""}</p></div>
+      <div class="detail-item"><h4>13. Références visuelles associées</h4><ul>${refsHtml}</ul><p style="font-size:.8rem;color:var(--muted);">${d.referenceTransformation || ""}</p></div>
+    </div>`;
+  document.getElementById("detailModal").classList.add("open");
+};
+
+window.toggleCompare = function(id) {
+  if (state.compareIds.has(id)) state.compareIds.delete(id);
+  else {
+    if (state.compareIds.size >= 4) { showToast("Maximum 4 directions en comparaison simultanée."); renderGrid(); return; }
+    state.compareIds.add(id);
+  }
+  const btn = document.getElementById("btnCompare");
+  btn.textContent = `Comparer (${state.compareIds.size})`;
+  btn.disabled = state.compareIds.size < 2;
+  renderGrid();
+};
+
+window.selectDirection = function(id) {
+  state.selectedId = id;
+  document.getElementById("btnDecision").disabled = false;
+  renderGrid();
+  const d = DATA.directions.find(x => x.id === id);
+  showToast(`Direction sélectionnée : ${d.name}`);
+};
+
+function buildDecisionMd() {
+  const d = DATA.directions.find(x => x.id === state.selectedId);
+  if (!d) return "";
+  return `# Décision artistique validée — ${DATA.project.name}
+
+- **Direction retenue** : ${d.id} — ${d.name} (${d.family})
+- **Date de validation** : ${new Date().toISOString().slice(0,10)}
+- **Image conceptuelle retenue** : ${d.imageResolved.src} (${d.imageResolved.status})
+- **Palette** : ${(d.palette || []).map(c => `${c.hex} (${c.role})`).join(", ")}
+- **Typographies** : ${d.typography?.display || ""} + ${d.typography?.body || ""}
+- **Faisabilité technique** : ${d.feasibility?.level || ""} — ${d.feasibility?.notes || ""}
+- **Références sources** : ${(d.referenceIds || []).join(", ")}
+`;
+}
+
+function initComboSelectors() {
+  const opts = DATA.directions.map(d => `<option value="${d.id} — ${d.name}">${d.id} — ${d.name} (${d.family})</option>`).join("");
+  ["comboBase","comboPalette","comboTypo","comboNav","comboMotion"].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = opts;
+    el.onchange = updateComboOutput;
+  });
+  document.getElementById("comboNotes").oninput = updateComboOutput;
+  updateComboOutput();
+}
+
+function updateComboOutput() {
+  const txt = `# Demande de combinaison de directions — ${DATA.project.name}
+
+- **Direction de base (structure / composition)** : ${document.getElementById("comboBase").value}
+- **Palette chromatique empruntée à** : ${document.getElementById("comboPalette").value}
+- **Typographie empruntée à** : ${document.getElementById("comboTypo").value}
+- **Navigation & composants empruntés à** : ${document.getElementById("comboNav").value}
+- **Animations & interactions empruntées à** : ${document.getElementById("comboMotion").value}
+- **Consignes complémentaires** : ${document.getElementById("comboNotes").value || "Aucune"}
+`;
+  document.getElementById("comboOutput").textContent = txt;
+}
+
+document.getElementById("btnCompare").onclick = () => {
+  const items = DATA.directions.filter(d => state.compareIds.has(d.id));
+  document.getElementById("compareContent").innerHTML = items.map(d => `
+    <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;">
+      ${d.imageResolved.exists ? `<img src="${d.imageResolved.src}" style="width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;" />` : `<div class="thumb-missing" style="height:120px;">IMAGE MANQUANTE</div>`}
+      <h4 style="margin:10px 0 4px;">${d.id} — ${d.name}</h4>
+      <small style="color:var(--muted);">${d.family} · Faisabilité : ${d.feasibility?.level}</small>
+      <p style="font-size:.82rem;">${d.concept}</p>
+      <div class="swatches" style="margin-bottom:8px;">${(d.palette || []).map(c => `<span class="swatch"><span class="swatch-dot" style="background:${c.hex}"></span>${c.hex}</span>`).join("")}</div>
+      <div style="font-size:.8rem;"><strong>Typo :</strong> ${d.typography?.display} / ${d.typography?.body}</div>
+      <div style="font-size:.8rem;margin-top:6px;"><strong>Avantages :</strong> ${(d.advantages || []).join(" · ")}</div>
+      <div style="font-size:.8rem;margin-top:6px;"><strong>Limites :</strong> ${(d.limitations || []).join(" · ")}</div>
+      <div style="font-size:.8rem;margin-top:6px;"><strong>Références :</strong> ${(d.referenceIds || []).join(", ")}</div>
+    </div>
+  `).join("");
+  document.getElementById("compareModal").classList.add("open");
+};
+
+document.getElementById("btnClearCompare").onclick = () => {
+  state.compareIds.clear();
+  document.getElementById("btnCompare").textContent = "Comparer (0)";
+  document.getElementById("btnCompare").disabled = true;
+  document.getElementById("compareModal").classList.remove("open");
+  renderGrid();
+};
+
+document.getElementById("btnCombo").onclick = () => {
+  updateComboOutput();
+  document.getElementById("comboModal").classList.add("open");
+};
+document.getElementById("btnCopyCombo").onclick = () => copyText(document.getElementById("comboOutput").textContent, "Combinaison copiée !");
+document.getElementById("btnDownloadCombo").onclick = () => downloadMd("DESIGN_COMBINATION.md", document.getElementById("comboOutput").textContent);
+
+document.getElementById("btnDecision").onclick = () => {
+  document.getElementById("decisionOutput").textContent = buildDecisionMd();
+  document.getElementById("decisionModal").classList.add("open");
+};
+document.getElementById("btnCopyDecision").onclick = () => copyText(buildDecisionMd(), "Décision copiée !");
+document.getElementById("btnDownloadDecision").onclick = () => downloadMd("DESIGN_DECISION.md", buildDecisionMd());
+
+document.getElementById("btnRefs").onclick = () => document.getElementById("refsSection").scrollIntoView({ behavior: "smooth" });
+document.getElementById("btnTheme").onclick = () => {
+  document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "" : "dark";
+};
+document.getElementById("searchInput").oninput = (e) => { state.query = e.target.value; renderGrid(); };
+document.getElementById("feasibilityFilter").onchange = (e) => { state.feasibility = e.target.value; renderGrid(); };
+document.getElementById("lbPrev").onclick = () => { state.lightboxIdx = (state.lightboxIdx - 1 + DATA.directions.length) % DATA.directions.length; updateLightbox(); };
+document.getElementById("lbNext").onclick = () => { state.lightboxIdx = (state.lightboxIdx + 1) % DATA.directions.length; updateLightbox(); };
+
+document.querySelectorAll("[data-close]").forEach(btn => {
+  btn.onclick = () => document.getElementById(btn.dataset.close).classList.remove("open");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelectorAll(".modal-backdrop.open").forEach(m => m.classList.remove("open"));
+  if (document.getElementById("lightboxModal").classList.contains("open")) {
+    if (e.key === "ArrowLeft") document.getElementById("lbPrev").click();
+    if (e.key === "ArrowRight") document.getElementById("lbNext").click();
+  }
+});
+
+initHeader();
+initFilters();
+renderGrid();
+renderRefsTable();
+initComboSelectors();
+</script>
+</body>
+</html>

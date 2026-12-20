@@ -1,11 +1,12 @@
-import '@fontsource/outfit/600.css';
-import '@fontsource/outfit/700.css';
-import '@fontsource/public-sans/400.css';
-import '@fontsource/public-sans/500.css';
-import '@fontsource/public-sans/600.css';
-import '@fontsource/jetbrains-mono/400.css';
-import '@fontsource/jetbrains-mono/500.css';
-import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/chivo/latin-400.css';
+import '@fontsource/chivo/latin-500.css';
+import '@fontsource/chivo/latin-700.css';
+import '@fontsource/chivo/latin-800.css';
+import '@fontsource/chivo-mono/latin-400.css';
+import '@fontsource/chivo-mono/latin-500.css';
+import '@fontsource/chivo-mono/latin-600.css';
+import '@fontsource/newsreader/latin-400.css';
+import '@fontsource/newsreader/latin-400-italic.css';
 
 import { createInertiaApp } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
@@ -43,7 +44,7 @@ createInertiaApp({
         dismissBootPreloader();
     },
     progress: {
-        color: '#C4680E',
+        color: '#C77700',
         showSpinner: false,
     },
 });

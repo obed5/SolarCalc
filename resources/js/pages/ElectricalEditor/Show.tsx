@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Copy, History, Sparkles } from 'lucide-react';
+import { ArrowLeft, Copy, History, Sparkles } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { Badge, Button, ConfirmDialog } from '@/components/ui/Primitives';
 import { ProjectContextBar } from '@/components/domain/ProjectContextBar';

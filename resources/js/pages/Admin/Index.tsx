@@ -9,7 +9,7 @@ import {
     Plus,
     ShieldCheck,
     Users,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import {
     AlertBanner,

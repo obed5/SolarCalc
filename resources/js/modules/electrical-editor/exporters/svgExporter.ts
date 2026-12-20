@@ -20,13 +20,13 @@ function esc(value: string): string {
 export function domainStrokeColor(domain: ElectricalDomain): string {
     switch (domain) {
         case 'DC':
-            return '#C4680E';
+            return '#A84E14';
         case 'PE':
-            return '#18794E';
+            return '#2F6B1F';
         case 'CONTROL':
-            return '#1D63B8';
+            return '#0B2E59';
         default:
-            return '#0D5C75';
+            return '#0B2E59';
     }
 }
 
@@ -39,12 +39,12 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
 
     const parts: string[] = [];
     parts.push(
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="background:#ffffff;font-family:Public Sans,DejaVu Sans,Arial,sans-serif;">`
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="background:#ffffff;font-family:Chivo,DejaVu Sans,Arial,sans-serif;">`
     );
 
     // Subtle border frame with copper accent top hairline
-    parts.push(`<rect x="8" y="8" width="${width - 16}" height="${height - 16}" fill="#ffffff" stroke="#15222E" stroke-width="1.5"/>`);
-    parts.push(`<line x1="8" y1="9.5" x2="${width - 8}" y2="9.5" stroke="#C4680E" stroke-width="3"/>`);
+    parts.push(`<rect x="8" y="8" width="${width - 16}" height="${height - 16}" fill="#ffffff" stroke="#13202E" stroke-width="1.5"/>`);
+    parts.push(`<line x1="8" y1="9.5" x2="${width - 8}" y2="9.5" stroke="#A84E14" stroke-width="3"/>`);
 
     // 0. Architectural underlay raster image (if visible & enabled for export)
     const underlay = doc.architecture.underlay;
@@ -60,7 +60,7 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
     // 0b. Imported DXF background vectors
     const imported = doc.architecture.importedVectors;
     if (imported && visibleLayerIds.has('layer-arch')) {
-        parts.push('<g id="imported-dxf" stroke="#52606D" stroke-width="0.9" fill="none" opacity="0.85">');
+        parts.push('<g id="imported-dxf" stroke="#4C5A66" stroke-width="0.9" fill="none" opacity="0.85">');
         for (const l of imported.lines) {
             parts.push(`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}"/>`);
         }
@@ -69,7 +69,7 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
         }
         for (const t of imported.texts) {
             parts.push(
-                `<text x="${t.x}" y="${t.y}" font-size="${Math.max(8, Math.min(18, t.size ?? 10))}" fill="#52606D" stroke="none">${esc(t.text)}</text>`
+                `<text x="${t.x}" y="${t.y}" font-size="${Math.max(8, Math.min(18, t.size ?? 10))}" fill="#4C5A66" stroke="none">${esc(t.text)}</text>`
             );
         }
         parts.push('</g>');
@@ -81,10 +81,10 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
         if (!visibleLayerIds.has(room.layerId)) continue;
         const area = roomAreaSqMeters(room.width, room.height, ppm);
         parts.push(
-            `<rect x="${room.x}" y="${room.y}" width="${room.width}" height="${room.height}" fill="#F5F4EF" stroke="#B8B4A6" stroke-width="1"/>`
+            `<rect x="${room.x}" y="${room.y}" width="${room.width}" height="${room.height}" fill="#F7F4EC" stroke="#8C8471" stroke-width="1"/>`
         );
         parts.push(
-            `<text x="${room.x + room.width / 2}" y="${room.y + room.height / 2}" text-anchor="middle" font-size="11" font-weight="600" fill="#15222E">${esc(room.name)} (${area} m²)</text>`
+            `<text x="${room.x + room.width / 2}" y="${room.y + room.height / 2}" text-anchor="middle" font-size="11" font-weight="600" fill="#13202E">${esc(room.name)} (${area} m²)</text>`
         );
     }
 
@@ -94,10 +94,10 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
         const mx = (wall.x1 + wall.x2) / 2;
         const my = (wall.y1 + wall.y2) / 2;
         parts.push(
-            `<line x1="${wall.x1}" y1="${wall.y1}" x2="${wall.x2}" y2="${wall.y2}" stroke="#15222E" stroke-width="6" stroke-linecap="square"/>`
+            `<line x1="${wall.x1}" y1="${wall.y1}" x2="${wall.x2}" y2="${wall.y2}" stroke="#13202E" stroke-width="6" stroke-linecap="square"/>`
         );
         parts.push(
-            `<text x="${mx}" y="${my - 8}" text-anchor="middle" font-size="9" fill="#52606D">${lenM} m</text>`
+            `<text x="${mx}" y="${my - 8}" text-anchor="middle" font-size="9" fill="#4C5A66">${lenM} m</text>`
         );
     }
 
@@ -107,7 +107,7 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
         if (!wall) continue;
         const ox = wall.x1 + (wall.x2 - wall.x1) * op.offsetRatio;
         const oy = wall.y1 + (wall.y2 - wall.y1) * op.offsetRatio;
-        const color = op.type === 'door' ? '#C4680E' : '#1D63B8';
+        const color = op.type === 'door' ? '#A84E14' : '#0B2E59';
         parts.push(`<circle cx="${ox}" cy="${oy}" r="7" fill="#ffffff" stroke="${color}" stroke-width="2"/>`);
     }
     parts.push('</g>');
@@ -136,7 +136,7 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
         const caption = [wire.label, wire.cableSpec].filter(Boolean).join(' · ');
         if (caption) {
             parts.push(
-                `<text x="${mid.x + 4}" y="${mid.y - 4}" font-size="8.5" fill="#15222E">${esc(caption)}</text>`
+                `<text x="${mid.x + 4}" y="${mid.y - 4}" font-size="8.5" fill="#13202E">${esc(caption)}</text>`
             );
         }
     }
@@ -173,31 +173,31 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
         for (const p of def.primitives) {
             if (p.kind === 'rect') {
                 parts.push(
-                    `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${p.fill ?? '#ffffff'}" stroke="${p.stroke ?? '#15222E'}" stroke-width="1.5"/>`
+                    `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${p.fill ?? '#ffffff'}" stroke="${p.stroke ?? '#13202E'}" stroke-width="1.5"/>`
                 );
             } else if (p.kind === 'line') {
                 const dash = p.dash ? ' stroke-dasharray="4,2"' : '';
                 parts.push(
-                    `<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" stroke="${p.stroke ?? '#15222E'}" stroke-width="1.5"${dash}/>`
+                    `<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" stroke="${p.stroke ?? '#13202E'}" stroke-width="1.5"${dash}/>`
                 );
             } else if (p.kind === 'circle') {
                 parts.push(
-                    `<circle cx="${p.cx}" cy="${p.cy}" r="${p.r}" fill="${p.fill ?? '#ffffff'}" stroke="${p.stroke ?? '#15222E'}" stroke-width="1.5"/>`
+                    `<circle cx="${p.cx}" cy="${p.cy}" r="${p.r}" fill="${p.fill ?? '#ffffff'}" stroke="${p.stroke ?? '#13202E'}" stroke-width="1.5"/>`
                 );
             } else if (p.kind === 'text') {
                 parts.push(
-                    `<text x="${p.x}" y="${p.y}" font-size="${p.size ?? 10}" text-anchor="${p.anchor ?? 'start'}" font-weight="700" fill="#15222E">${esc(p.text)}</text>`
+                    `<text x="${p.x}" y="${p.y}" font-size="${p.size ?? 10}" text-anchor="${p.anchor ?? 'start'}" font-weight="700" fill="#13202E">${esc(p.text)}</text>`
                 );
             }
         }
         parts.push('</g>');
         parts.push(
-            `<text x="${node.x + def.width / 2}" y="${node.y - 6}" text-anchor="middle" font-size="10" font-weight="700" fill="#15222E">${esc(node.designation)}</text>`
+            `<text x="${node.x + def.width / 2}" y="${node.y - 6}" text-anchor="middle" font-size="10" font-weight="700" fill="#13202E">${esc(node.designation)}</text>`
         );
         const primaryProp = Object.values(node.props).slice(0, 2).join(' · ');
         if (primaryProp) {
             parts.push(
-                `<text x="${node.x + def.width / 2}" y="${node.y + def.height + 13}" text-anchor="middle" font-size="8.5" fill="#52606D">${esc(primaryProp)}</text>`
+                `<text x="${node.x + def.width / 2}" y="${node.y + def.height + 13}" text-anchor="middle" font-size="8.5" fill="#4C5A66">${esc(primaryProp)}</text>`
             );
         }
     }
@@ -208,7 +208,7 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
     for (const ann of doc.annotations) {
         if (!visibleLayerIds.has(ann.layerId)) continue;
         parts.push(
-            `<text x="${ann.x}" y="${ann.y}" font-size="${ann.fontSize}" fill="#15222E">${esc(ann.text)}</text>`
+            `<text x="${ann.x}" y="${ann.y}" font-size="${ann.fontSize}" fill="#13202E">${esc(ann.text)}</text>`
         );
     }
     parts.push('</g>');
@@ -216,14 +216,14 @@ export function exportDocumentToSvg(doc: DiagramDocument, includeTitleBlock = tr
     // 5. IEC Technical Title Block (Cartouche)
     if (includeTitleBlock) {
         parts.push('<g id="title-block">');
-        parts.push(`<rect x="${width - 420}" y="${height - 82}" width="404" height="66" fill="#F5F4EF" stroke="#15222E" stroke-width="1.2"/>`);
-        parts.push(`<line x1="${width - 420}" y1="${height - 80.5}" x2="${width - 16}" y2="${height - 80.5}" stroke="#C4680E" stroke-width="2.5"/>`);
-        parts.push(`<text x="${width - 408}" y="${height - 62}" font-size="11" font-weight="700" fill="#15222E">${esc(doc.metadata.title)}</text>`);
+        parts.push(`<rect x="${width - 420}" y="${height - 82}" width="404" height="66" fill="#F7F4EC" stroke="#13202E" stroke-width="1.2"/>`);
+        parts.push(`<line x1="${width - 420}" y1="${height - 80.5}" x2="${width - 16}" y2="${height - 80.5}" stroke="#A84E14" stroke-width="2.5"/>`);
+        parts.push(`<text x="${width - 408}" y="${height - 62}" font-size="11" font-weight="700" fill="#13202E">${esc(doc.metadata.title)}</text>`);
         parts.push(
-            `<text x="${width - 408}" y="${height - 46}" font-size="9" fill="#52606D">Plan : ${esc(doc.metadata.drawingNumber)} · Rév. ${esc(doc.metadata.revision)} · Norme : ${esc(doc.metadata.standard)} · Échelle : ${esc(doc.metadata.scale)}</text>`
+            `<text x="${width - 408}" y="${height - 46}" font-size="9" fill="#4C5A66">Plan : ${esc(doc.metadata.drawingNumber)} · Rév. ${esc(doc.metadata.revision)} · Norme : ${esc(doc.metadata.standard)} · Échelle : ${esc(doc.metadata.scale)}</text>`
         );
         parts.push(
-            `<text x="${width - 408}" y="${height - 26}" font-size="7.5" fill="#A65A0A">Aide à la conception — ne vaut pas attestation de conformité réglementaire (validation ingénieur requise).</text>`
+            `<text x="${width - 408}" y="${height - 26}" font-size="7.5" fill="#8A5A00">Aide à la conception — ne vaut pas attestation de conformité réglementaire (validation ingénieur requise).</text>`
         );
         parts.push('</g>');
     }

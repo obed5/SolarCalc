@@ -287,23 +287,23 @@ class ReportService
 <meta charset="utf-8">
 <style>
   @page { size: A4 portrait; margin: 14mm; }
-  body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #15222E; line-height: 1.4; }
-  .cover { border-top: 3px solid #C4680E; border-bottom: 1.5px solid #0D5C75; padding: 8px 0 10px; margin-bottom: 14px; }
-  .brand { font-size: 10.5px; color: #0D5C75; font-weight: bold; text-transform: uppercase; }
-  h1 { font-size: 16px; margin: 4px 0; color: #15222E; }
-  h2 { font-size: 12.5px; color: #15222E; border-left: 3px solid #C4680E; padding-left: 6px; margin: 14px 0 6px; }
-  h3 { font-size: 10px; color: #0D5C75; margin: 10px 0 4px; }
-  .muted { color: #52606D; font-size: 8.5px; margin: 2px 0 6px; }
-  .disclaimer { background: #FDF3E3; border: 1px solid #C4680E; padding: 7px 10px; font-size: 8.5px; color: #15222E; margin-bottom: 12px; }
+  body { font-family: DejaVu Sans, sans-serif; font-size: 9.5px; color: #13202E; line-height: 1.4; }
+  .cover { border-top: 3px solid #A84E14; border-bottom: 1.5px solid #0B2E59; padding: 8px 0 10px; margin-bottom: 14px; }
+  .brand { font-size: 10.5px; color: #0B2E59; font-weight: bold; text-transform: uppercase; }
+  h1 { font-size: 16px; margin: 4px 0; color: #13202E; }
+  h2 { font-size: 12.5px; color: #13202E; border-left: 3px solid #A84E14; padding-left: 6px; margin: 14px 0 6px; }
+  h3 { font-size: 10px; color: #0B2E59; margin: 10px 0 4px; }
+  .muted { color: #4C5A66; font-size: 8.5px; margin: 2px 0 6px; }
+  .disclaimer { background: #FBEFD6; border: 1px solid #A84E14; padding: 7px 10px; font-size: 8.5px; color: #13202E; margin-bottom: 12px; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-  th, td { border: 1px solid #D6D3C8; padding: 4px 6px; text-align: left; font-size: 8.3px; }
-  th { background: #ECEAE2; font-weight: bold; color: #15222E; }
+  th, td { border: 1px solid #D8D1BF; padding: 4px 6px; text-align: left; font-size: 8.3px; }
+  th { background: #EFEADC; font-weight: bold; color: #13202E; }
   code { font-family: DejaVu Sans Mono, monospace; font-size: 7.8px; }
-  .diagram-box { border: 1px solid #D6D3C8; padding: 6px; text-align: center; margin: 6px 0; }
+  .diagram-box { border: 1px solid #D8D1BF; padding: 6px; text-align: center; margin: 6px 0; }
   .diagram-box img { max-width: 100%; max-height: 95mm; }
   ul { margin: 4px 0 8px 16px; padding: 0; }
   li { margin-bottom: 2px; font-size: 8.5px; }
-  .footer { margin-top: 16px; border-top: 1px solid #D6D3C8; padding-top: 5px; font-size: 8px; color: #52606D; }
+  .footer { margin-top: 16px; border-top: 1px solid #D8D1BF; padding-top: 5px; font-size: 8px; color: #4C5A66; }
 </style>
 </head>
 <body>

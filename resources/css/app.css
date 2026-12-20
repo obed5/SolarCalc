@@ -1,40 +1,133 @@
 @import 'tailwindcss';
 
+/*
+ * SolarCalc « Planche Vive » — tokens d'application.
+ * Source de vérité : docs/tokens.json (DTCG, contrastes vérifiés par build-tokens).
+ * Les noms --brand-* sont conservés pour que toutes les pages existantes héritent du nouveau système.
+ * Thème par défaut = Papier (clair) ; [data-theme='dark'] = Planche (cyanotype).
+ */
 :root {
-    --brand-bg: #F5F4EF;
+    color-scheme: light;
+    --brand-bg: #F7F4EC;
     --brand-surface: #FFFFFF;
-    --brand-surface-raised: #ECEAE2;
-    --brand-sidebar: #16212A;
-    --brand-sidebar-surface: #1F2E3A;
-    --brand-sidebar-border: #2B3D4C;
-    --brand-sidebar-text: #EAF0F4;
-    --brand-sidebar-muted: #9DB0BE;
-    --brand-border: #D6D3C8;
-    --brand-border-strong: #B8B4A6;
-    --brand-text: #15222E;
-    --brand-text-muted: #52606D;
-    --brand-primary: #0D5C75;
-    --brand-primary-hover: #094558;
-    --brand-primary-soft: #E5F1F5;
+    --brand-surface-raised: #EFEADC;
+    --brand-sidebar: #0A1F3D;
+    --brand-sidebar-surface: #0E2747;
+    --brand-sidebar-border: #1E4472;
+    --brand-sidebar-text: #EAF2FF;
+    --brand-sidebar-muted: #9EC1EE;
+    --brand-border: #D8D1BF;
+    --brand-border-strong: #8C8471;
+    --brand-rule: #13202E;
+    --brand-grid: rgba(19, 32, 46, 0.05);
+    --brand-text: #13202E;
+    --brand-text-muted: #4C5A66;
+    --brand-annotation: #0B2E59;
+    --brand-primary: #0B2E59;
+    --brand-primary-hover: #082242;
+    --brand-primary-soft: #E3ECF8;
     --brand-primary-contrast: #FFFFFF;
-    --brand-accent: #C4680E;
-    --brand-accent-soft: #FDF1E4;
-    --brand-success: #18794E;
-    --brand-success-soft: #E8F6EE;
-    --brand-warning: #A65A0A;
-    --brand-warning-soft: #FDF3E3;
-    --brand-danger: #B91C1C;
-    --brand-danger-soft: #FCEAEA;
-    --brand-info: #1D63B8;
-    --brand-info-soft: #EBF3FC;
-    --brand-radius: 6px;
-    --brand-shadow-overlay: 0 10px 28px -6px rgba(21, 34, 46, 0.16);
+    --brand-accent: #A84E14;
+    --brand-accent-soft: #F8E8DC;
+    --brand-accent-contrast: #FFFFFF;
+    --brand-success: #2F6B1F;
+    --brand-success-soft: #E6F2DF;
+    --brand-warning: #8A5A00;
+    --brand-warning-soft: #FBEFD6;
+    --brand-danger: #B42318;
+    --brand-danger-soft: #FBE4E1;
+    --brand-danger-contrast: #FFFFFF;
+    --brand-info: #0B2E59;
+    --brand-info-soft: #E3ECF8;
+    --brand-focus: #C77700;
+    --brand-energy-pv: #C77700;
+    --brand-energy-storage: #3F6A0E;
+    --brand-energy-load: #13202E;
+    --brand-energy-conversion: #B5381A;
+    --brand-radius: 4px;
+    --brand-shadow-overlay: 0 16px 40px -8px rgba(7, 22, 41, 0.3);
+    --brand-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme='dark'] {
+    color-scheme: dark;
+    --brand-bg: #0A1F3D;
+    --brand-surface: #0E2747;
+    --brand-surface-raised: #133158;
+    --brand-border: #1E4472;
+    --brand-border-strong: #4A72A6;
+    --brand-rule: #EAF2FF;
+    --brand-grid: rgba(234, 242, 255, 0.07);
+    --brand-text: #EAF2FF;
+    --brand-text-muted: #9EC1EE;
+    --brand-annotation: #9EC1EE;
+    --brand-primary: #FFB020;
+    --brand-primary-hover: #FFC14D;
+    --brand-primary-soft: rgba(255, 176, 32, 0.14);
+    --brand-primary-contrast: #071629;
+    --brand-accent: #E8742B;
+    --brand-accent-soft: rgba(232, 116, 43, 0.16);
+    --brand-accent-contrast: #071629;
+    --brand-success: #9BE07A;
+    --brand-success-soft: rgba(155, 224, 122, 0.12);
+    --brand-warning: #FFC857;
+    --brand-warning-soft: rgba(255, 200, 87, 0.12);
+    --brand-danger: #FF7B72;
+    --brand-danger-soft: rgba(255, 123, 114, 0.13);
+    --brand-danger-contrast: #071629;
+    --brand-info: #9EC1EE;
+    --brand-info-soft: rgba(158, 193, 238, 0.13);
+    --brand-focus: #FFB020;
+    --brand-energy-pv: #FFB020;
+    --brand-energy-storage: #A8E05F;
+    --brand-energy-load: #EAF2FF;
+    --brand-energy-conversion: #FF8A6B;
+    --brand-shadow-overlay: 0 16px 40px -8px rgba(0, 0, 0, 0.55);
+}
+
+/* Le canevas de schémas et l'impression restent toujours en registre Papier. */
+.theme-paper,
+:root[data-theme='dark'] .theme-paper {
+    color-scheme: light;
+    --brand-bg: #F7F4EC;
+    --brand-surface: #FFFFFF;
+    --brand-surface-raised: #EFEADC;
+    --brand-border: #D8D1BF;
+    --brand-border-strong: #8C8471;
+    --brand-rule: #13202E;
+    --brand-grid: rgba(19, 32, 46, 0.05);
+    --brand-text: #13202E;
+    --brand-text-muted: #4C5A66;
+    --brand-annotation: #0B2E59;
+    --brand-primary: #0B2E59;
+    --brand-primary-hover: #082242;
+    --brand-primary-soft: #E3ECF8;
+    --brand-primary-contrast: #FFFFFF;
+    --brand-accent: #A84E14;
+    --brand-accent-soft: #F8E8DC;
+    --brand-accent-contrast: #FFFFFF;
+    --brand-success: #2F6B1F;
+    --brand-success-soft: #E6F2DF;
+    --brand-warning: #8A5A00;
+    --brand-warning-soft: #FBEFD6;
+    --brand-danger: #B42318;
+    --brand-danger-soft: #FBE4E1;
+    --brand-danger-contrast: #FFFFFF;
+    --brand-info: #0B2E59;
+    --brand-info-soft: #E3ECF8;
+    --brand-focus: #C77700;
+    --brand-energy-pv: #C77700;
+    --brand-energy-storage: #3F6A0E;
+    --brand-energy-load: #13202E;
+    --brand-energy-conversion: #B5381A;
+    background-color: var(--brand-bg);
+    color: var(--brand-text);
 }
 
 @theme inline {
     --color-*: initial;
     --color-white: #ffffff;
-    --color-black: #15222E;
+    --color-black: #071629;
     --color-transparent: transparent;
     --color-current: currentColor;
 
@@ -48,6 +141,9 @@
     --color-sidebar-muted: var(--brand-sidebar-muted);
     --color-border: var(--brand-border);
     --color-border-strong: var(--brand-border-strong);
+    --color-rule: var(--brand-rule);
+    --color-grid: var(--brand-grid);
+    --color-annotation: var(--brand-annotation);
     --color-text: var(--brand-text);
     --color-muted: var(--brand-text-muted);
 
@@ -58,6 +154,7 @@
 
     --color-accent: var(--brand-accent);
     --color-accent-soft: var(--brand-accent-soft);
+    --color-accent-contrast: var(--brand-accent-contrast);
 
     --color-success: var(--brand-success);
     --color-success-soft: var(--brand-success-soft);
@@ -65,13 +162,21 @@
     --color-warning-soft: var(--brand-warning-soft);
     --color-danger: var(--brand-danger);
     --color-danger-soft: var(--brand-danger-soft);
+    --color-danger-contrast: var(--brand-danger-contrast);
     --color-info: var(--brand-info);
     --color-info-soft: var(--brand-info-soft);
+    --color-focus: var(--brand-focus);
 
-    --font-heading: 'Outfit', system-ui, -apple-system, sans-serif;
-    --font-body: 'Public Sans', system-ui, -apple-system, sans-serif;
-    --font-sans: 'Public Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --color-energy-pv: var(--brand-energy-pv);
+    --color-energy-storage: var(--brand-energy-storage);
+    --color-energy-load: var(--brand-energy-load);
+    --color-energy-conversion: var(--brand-energy-conversion);
+
+    --font-heading: 'Chivo', system-ui, -apple-system, sans-serif;
+    --font-body: 'Chivo', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Chivo', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Chivo Mono', ui-monospace, Consolas, monospace;
+    --font-editorial: 'Newsreader', Georgia, serif;
 
     --radius-*: initial;
     --radius-none: 0px;
@@ -102,30 +207,78 @@
     }
 
     :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-        outline: 2px solid var(--brand-primary);
+        outline: 2px solid var(--brand-focus);
         outline-offset: 2px;
     }
 }
 
-/* Signature visuelle SolarCalc : trame millimétrée discrète & filet cuivre supérieur */
+/* Signature « Planche Vive » : trame de planche 20 px, filet de planche, flux d'énergie */
 .bg-tech-grid {
     background-color: var(--brand-bg);
     background-image:
-        linear-gradient(to right, rgba(21, 34, 46, 0.045) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(21, 34, 46, 0.045) 1px, transparent 1px);
-    background-size: 16px 16px;
+        linear-gradient(to right, var(--brand-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--brand-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
 }
 
 .bg-tech-grid-dark {
     background-color: var(--brand-sidebar);
     background-image:
-        linear-gradient(to right, rgba(234, 240, 244, 0.05) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(234, 240, 244, 0.05) 1px, transparent 1px);
+        linear-gradient(to right, rgba(234, 242, 255, 0.07) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(234, 242, 255, 0.07) 1px, transparent 1px);
     background-size: 20px 20px;
 }
 
+/* Ancien filet cuivre : devient le filet de planche (compatibilité Card accentTop). */
 .heliotech-top-bar {
-    border-top: 3px solid var(--brand-accent);
+    border-top: 1.5px solid var(--brand-rule);
+}
+
+.mono-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--brand-annotation);
+}
+
+@keyframes sc-flow {
+    to {
+        stroke-dashoffset: -22;
+    }
+}
+
+.sc-flow {
+    stroke-dasharray: 6 5;
+    animation: sc-flow 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sc-flow {
+        animation: none;
+    }
+}
+
+@media print {
+    :root[data-theme='dark'] {
+        color-scheme: light;
+        --brand-bg: #FFFFFF;
+        --brand-surface: #FFFFFF;
+        --brand-surface-raised: #EFEADC;
+        --brand-border: #D8D1BF;
+        --brand-border-strong: #8C8471;
+        --brand-rule: #13202E;
+        --brand-text: #13202E;
+        --brand-text-muted: #4C5A66;
+        --brand-annotation: #0B2E59;
+        --brand-primary: #0B2E59;
+        --brand-primary-contrast: #FFFFFF;
+        --brand-energy-pv: #C77700;
+        --brand-energy-storage: #3F6A0E;
+        --brand-energy-load: #13202E;
+        --brand-energy-conversion: #B5381A;
+    }
 }
 
 /* Preloader Atelier Héliotechnique */
@@ -161,4 +314,22 @@
     .sc-preloader-sweep {
         animation: none;
     }
+}
+
+/* Graphiques Recharts : infobulles et légendes suivent le thème (Papier / Planche). */
+.recharts-default-tooltip {
+    background-color: var(--brand-surface) !important;
+    border: 1px solid var(--brand-border) !important;
+    border-radius: 0 !important;
+    color: var(--brand-text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.recharts-legend-item-text {
+    color: var(--brand-text) !important;
+}
+
+.recharts-cartesian-axis-tick-value {
+    font-family: var(--font-mono);
 }

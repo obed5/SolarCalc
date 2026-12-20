@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Copy, DraftingCompass, Plus, Trash2 } from 'lucide-react';
+import { Copy, DraftingCompass, Plus, Trash2 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import {
     Badge,
