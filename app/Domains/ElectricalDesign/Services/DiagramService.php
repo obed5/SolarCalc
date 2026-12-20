@@ -160,6 +160,7 @@ class DiagramService
         $stdCode = e((string) $diagram->standard_code);
         $dateStr = $version->created_at?->format('d/m/Y H:i') ?? now()->format('d/m/Y H:i');
 
+        $appName = e((string) config('app.name'));
         $html = <<<HTML
 <!DOCTYPE html>
 <html lang="fr">
@@ -178,7 +179,7 @@ class DiagramService
 </head>
 <body>
   <div class="header">
-    <div class="title">SolarCalc — {$title} (v{$version->version_number})</div>
+    <div class="title">{$appName} — {$title} (v{$version->version_number})</div>
     <div class="meta">Projet : {$ref} · Bâtiment : {$bCode} · Type : {$diagType} · Norme : {$stdCode} · Date : {$dateStr}</div>
   </div>
   <div class="canvas-box">

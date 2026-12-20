@@ -47,6 +47,7 @@ class EquipmentController extends Controller
         $items = $query->orderBy('category')->orderBy('manufacturer')->orderBy('model')
             ->paginate(16)
             ->withQueryString();
+        $items->getCollection()->each(fn (EquipmentItem $item) => $item->setAttribute('can_manage', $user->can('update', $item)));
 
         return Inertia::render('Catalog/Index', [
             'items' => $items,
@@ -87,7 +88,7 @@ class EquipmentController extends Controller
 
         return response()->file(Storage::disk('local')->path($equipment->datasheet_file_path), [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$safeName.'"',
+            'Content-Disposition' => (request()->query('mode') === 'download' ? 'attachment' : 'inline').'; filename="'.$safeName.'"',
         ]);
     }
 

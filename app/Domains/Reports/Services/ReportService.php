@@ -269,7 +269,7 @@ class ReportService
         string $quotationHtml,
         string $issuesHtml
     ): string {
-        $orgName = e($project->organization?->name ?? 'SolarCalc');
+        $orgName = e($project->organization?->name ?? config('app.name'));
         $projTitle = e("{$project->reference} — {$project->name}");
         $clientName = e($project->client?->name ?? '—');
         $siteLoc = e(trim(($project->city ? $project->city.', ' : '').$project->country));
@@ -279,6 +279,7 @@ class ReportService
         $disclaimer = e((string) config('solarcalc.regulatory_disclaimer'));
         $dateStr = now()->format('d/m/Y H:i');
         $engineVer = EngineVersion::CURRENT;
+        $appName = e((string) config('app.name'));
 
         return <<<HTML
 <!DOCTYPE html>
@@ -308,7 +309,7 @@ class ReportService
 </head>
 <body>
   <div class="cover">
-    <div class="brand">{$orgName} · SolarCalc Rapport Technique ({$safeReportType})</div>
+    <div class="brand">{$orgName} · Rapport technique ({$safeReportType})</div>
     <h1>{$projTitle}</h1>
     <div class="muted">Client : {$clientName} · Site : {$siteLoc} · Référentiel : {$normRef} · Date : {$dateStr} · Moteur v{$engineVer}</div>
     <div class="muted">{$normLimits}</div>
@@ -317,7 +318,7 @@ class ReportService
   {$buildingsHtml}
   {$quotationHtml}
   {$issuesHtml}
-  <div class="footer">Généré par SolarCalc Engine v{$engineVer} — Document d'aide à l'ingénierie photovoltaïque et électrique.</div>
+  <div class="footer">Généré par {$appName} — moteur de calcul v{$engineVer} — Document d'aide à l'ingénierie photovoltaïque et électrique.</div>
 </body>
 </html>
 HTML;

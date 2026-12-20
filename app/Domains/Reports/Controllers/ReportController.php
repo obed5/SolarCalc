@@ -89,6 +89,15 @@ class ReportController extends Controller
         abort_unless($request->user()->belongsToOrganization($report->organization_id), 403);
         abort_unless(Storage::disk('local')->exists($report->file_path), 404);
 
+        // ?mode=inline : affichage dans le navigateur (voir / imprimer) ; sinon téléchargement.
+        if ($request->query('mode') === 'inline') {
+            return response()->file(Storage::disk('local')->path($report->file_path), [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="'.basename($report->file_path).'"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
         return response()->download(
             Storage::disk('local')->path($report->file_path),
             basename($report->file_path),

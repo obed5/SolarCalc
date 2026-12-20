@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\EquipmentCatalog\Requests;
 
+use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -12,6 +13,14 @@ class EquipmentRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        // Un article sans aucune caractéristique (ex. rail DIN) n'envoie pas specs_json en multipart.
+        if (! $this->has('specs_json')) {
+            $this->merge(['specs_json' => []]);
+        }
     }
 
     /** @return array<string, mixed> */
@@ -34,7 +43,9 @@ class EquipmentRequest extends FormRequest
             'is_active' => ['boolean'],
             'unit_price_usd' => ['nullable', 'numeric', 'min:0'],
             'unit_label' => ['required', 'string', 'max:40'],
-            'specs_json' => ['required', 'array'],
+            'specs_json' => ['present', 'array'],
+            // Garde toutes les caractéristiques saisies, y compris celles sans règle propre (garantie, dimensions…).
+            'specs_json.*' => ['nullable'],
         ];
 
         $categoryRules = match ($category) {
@@ -90,6 +101,19 @@ class EquipmentRequest extends FormRequest
             default => [],
         };
 
+        // Mise à jour d'un article importé incomplet : une caractéristique que la fiche ne publiait pas
+        // peut rester vide (prix, libellé… restent modifiables), mais une valeur connue ne peut pas être effacée.
+        $existing = $this->route('equipment');
+        if ($existing instanceof EquipmentItem && $existing->category === $category) {
+            $known = $existing->specs_json ?? [];
+            foreach ($categoryRules as $field => $rules) {
+                $key = substr($field, strlen('specs_json.'));
+                if (! array_key_exists($key, $known) && in_array('required', $rules, true)) {
+                    $categoryRules[$field] = ['nullable', ...array_values(array_diff($rules, ['required']))];
+                }
+            }
+        }
+
         return [...$base, ...$categoryRules];
     }
 
@@ -97,7 +121,7 @@ class EquipmentRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'datasheet_reference.required' => 'La référence de la fiche technique fabricant est obligatoire (règle de traçabilité SolarCalc).',
+            'datasheet_reference.required' => 'La référence de la fiche technique fabricant est obligatoire (règle de traçabilité).',
             'source_name.required' => 'La source des caractéristiques techniques est obligatoire.',
         ];
     }

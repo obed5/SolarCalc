@@ -48,7 +48,7 @@ export default function Login({ status }: { status?: string }) {
                         </svg>
                         <div>
                             <div className="font-heading text-xl leading-none font-extrabold tracking-tight">
-                                SolarCalc
+                                {app.name}
                             </div>
                             <div className="mt-1 font-mono text-[11px] tracking-wider text-sidebar-muted uppercase">
                                 Planche 00 · Ingénierie PV &amp; électrique
@@ -160,7 +160,7 @@ export default function Login({ status }: { status?: string }) {
                             <BrandMark size={30} />
                             <div>
                                 <span className="font-heading text-lg font-bold text-text">
-                                    SolarCalc
+                                    {app.name}
                                 </span>
                                 <span className="block font-mono text-[11px] text-muted">
                                     Engine v{app.engine_version}

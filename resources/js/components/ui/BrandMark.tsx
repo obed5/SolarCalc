@@ -1,4 +1,7 @@
-/** Marque SolarCalc « Planche Vive » : soleil-repère tracé au trait, couleur d'action du thème. */
+import { usePage } from '@inertiajs/react';
+import type { SharedPageProps } from '@/types';
+
+/** Marque « Planche Vive » : soleil-repère tracé au trait, couleur d'action du thème. */
 export function BrandMark({ size = 22, className = '' }: { size?: number; className?: string }) {
     return (
         <svg
@@ -18,11 +21,13 @@ export function BrandMark({ size = 22, className = '' }: { size?: number; classN
 }
 
 export function BrandLockup({ subtitle }: { subtitle?: string }) {
+    const { app } = usePage<SharedPageProps>().props;
+
     return (
         <div className="flex items-center gap-2.5">
             <BrandMark size={26} />
             <div>
-                <div className="font-heading text-lg leading-none font-extrabold tracking-tight">SolarCalc</div>
+                <div className="font-heading text-lg leading-none font-extrabold tracking-tight">{app.name}</div>
                 {subtitle && <div className="mono-label mt-1">{subtitle}</div>}
             </div>
         </div>

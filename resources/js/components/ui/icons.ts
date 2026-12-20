@@ -32,6 +32,7 @@ export {
     Ruler as DraftingCompass,
     Launch as ExternalLink,
     View as Eye,
+    Printer,
     ViewOff as EyeOff,
     Code as FileCode2,
     DocumentDownload as FileDown,

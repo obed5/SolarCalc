@@ -35,6 +35,7 @@ class QuickSizingController extends Controller
             'batteries' => $catalog['batteries'],
             'inverters' => $catalog['inverters'],
             'exchangeRate' => $this->quotations->latestUsdCdfRate($orgId),
+            'applianceLibrary' => \App\Domains\EnergyConsumption\Models\ApplianceTemplate::pickerList($orgId),
         ]);
     }
 

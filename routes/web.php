@@ -7,6 +7,7 @@ use App\Domains\Buildings\Controllers\BuildingController;
 use App\Domains\ElectricalCalculations\Controllers\ElectricalStudyController;
 use App\Domains\ElectricalCalculations\Controllers\StandaloneCalculatorController;
 use App\Domains\ElectricalDesign\Controllers\DiagramController;
+use App\Domains\EnergyConsumption\Controllers\ApplianceLibraryController;
 use App\Domains\EnergyConsumption\Controllers\EnergyStudyController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentController;
 use App\Domains\Invoicing\Controllers\InvoiceController;
@@ -56,6 +57,9 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         ->only(['index', 'store', 'update', 'destroy']);
     Route::get('/catalog/{equipment}/datasheet', [EquipmentController::class, 'downloadDatasheet'])
         ->name('catalog.datasheet');
+    Route::resource('appliance-library', ApplianceLibraryController::class)
+        ->parameters(['appliance-library' => 'applianceTemplate'])
+        ->only(['index', 'store', 'update', 'destroy']);
 
     Route::prefix('/projects/{project}/buildings')->name('projects.buildings.')->group(function (): void {
         Route::post('/', [BuildingController::class, 'store'])->name('store');

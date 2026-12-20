@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Cable, Calculator, Pencil, Plus, Scale, ShieldCheck, Trash2 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { earthingDescription } from '@/lib/glossary';
 import IssuePanel from '@/components/domain/IssuePanel';
 import { ProjectContextBar } from '@/components/domain/ProjectContextBar';
 import {
@@ -139,7 +140,7 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
     return (
         <AppLayout
             title={`Calculs électriques IEC — ${building.code}`}
-            subtitle={`${building.name} · ${PHASE_TYPE_LABELS[building.phase_type] ?? building.phase_type} ${building.nominal_voltage_v} V · Régime ${building.earthing_system}`}
+            subtitle={`${building.name} · ${PHASE_TYPE_LABELS[building.phase_type] ?? building.phase_type} ${building.nominal_voltage_v} V · Régime de neutre ${building.earthing_system}`}
             actions={
                 <div className="flex flex-wrap items-center gap-2">
                     <Link href={routeUrl('projects.buildings.show', [project.id, building.id])}>
@@ -251,12 +252,12 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                             <thead className="bg-surface-raised text-left font-semibold text-muted uppercase">
                                 <tr>
                                     <th className="px-4 py-2.5">Code / Nom</th>
-                                    <th className="px-4 py-2.5">Phase / U</th>
-                                    <th className="px-4 py-2.5 text-right">P (W) / L (m)</th>
-                                    <th className="px-4 py-2.5 text-right">Ib (A)</th>
-                                    <th className="px-4 py-2.5 text-right">Section (mm²)</th>
-                                    <th className="px-4 py-2.5 text-right">ΔU (%)</th>
-                                    <th className="px-4 py-2.5 text-right">Icc fin (kA)</th>
+                                    <th className="px-4 py-2.5" title="Phase du circuit et tension d’alimentation U (V)">Phase / U</th>
+                                    <th className="px-4 py-2.5 text-right" title="Puissance du circuit (W) et longueur du câble (m)">P (W) / L (m)</th>
+                                    <th className="px-4 py-2.5 text-right" title="Ib : courant d’emploi, intensité réellement appelée par le circuit">Ib (A)</th>
+                                    <th className="px-4 py-2.5 text-right" title="Section du conducteur retenue">Section (mm²)</th>
+                                    <th className="px-4 py-2.5 text-right" title="ΔU : chute de tension le long du câble (limite 3 % éclairage, 5 % autres usages)">ΔU (%)</th>
+                                    <th className="px-4 py-2.5 text-right" title="Icc fin : courant de court-circuit en bout de ligne ; le pouvoir de coupure de la protection doit le dépasser">Icc fin (kA)</th>
                                     <th className="px-4 py-2.5">Protection recommandée</th>
                                     <th className="px-4 py-2.5 text-right"></th>
                                 </tr>
@@ -349,9 +350,13 @@ export default function ElectricalCalcShow({ project, building, circuits, curren
                                     Mise à la terre ({String(earthing.earthing_system ?? '')})
                                 </h3>
                                 <Badge tone={earthing.is_compliant ? 'success' : 'danger'}>
-                                    {earthing.is_compliant ? 'Conforme au critère UL' : 'Non conforme'}
+                                    {earthing.is_compliant ? 'Conforme (tension de contact ≤ UL)' : 'Non conforme'}
                                 </Badge>
                             </div>
+                            <p className="mt-1.5 text-xs text-muted">
+                                {earthingDescription(String(earthing.earthing_system ?? ''))} UL : tension de contact
+                                limite que le défaut ne doit pas dépasser (50 V en local sec).
+                            </p>
                             <div className="mt-3 grid grid-cols-3 gap-3 text-xs tabular-nums">
                                 <div className="rounded border border-border bg-surface-raised p-3">
                                     <div className="text-muted">Résistance Rt</div>

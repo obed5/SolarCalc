@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { BatteryCharging, Chip as Cpu, SettingsAdjust as Sliders, Light as Sun, ChartLineSmooth as TrendingUp } from '@carbon/icons-react';
 import AppLayout from '@/layouts/AppLayout';
+import { TERMS, describeOption } from '@/lib/glossary';
 import {
     AlertBanner,
     Button,
@@ -379,7 +380,7 @@ export default function SolarShow({
                                 className="mt-4 space-y-3"
                             >
                                 <div className="grid grid-cols-2 gap-3">
-                                    <SelectField label="Technologie" value={ctrlForm.data.controller_type} onChange={(e) => ctrlForm.setData('controller_type', e.target.value)} error={ctrlForm.errors.controller_type}>
+                                    <SelectField label="Technologie" hint={describeOption('controller_type', ctrlForm.data.controller_type)} value={ctrlForm.data.controller_type} onChange={(e) => ctrlForm.setData('controller_type', e.target.value)} error={ctrlForm.errors.controller_type}>
                                         <option value="MPPT">MPPT</option>
                                         <option value="PWM">PWM</option>
                                     </SelectField>

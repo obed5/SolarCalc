@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
-import { ArrowLeft, Ban, Download, Plus, Trash2 } from "@/components/ui/icons";
+import { ArrowLeft, Ban, Plus, Trash2 } from "@/components/ui/icons";
 import AppLayout from "@/layouts/AppLayout";
+import { PdfActions } from '@/components/ui/PdfActions';
 import { ClientProposal } from "@/components/domain/ClientProposal";
 import {
     Badge,
@@ -158,16 +159,7 @@ export default function InvoiceShow({
                     >
                         {clientView ? "Vue gestion" : "Vue client"}
                     </Button>
-                    <a
-                        href={routeUrl("invoices.export.pdf", invoice.id)}
-                        target="_blank"
-                        rel="noopener"
-                    >
-                        <Button variant="secondary" size="sm">
-                            <Download className="h-3.5 w-3.5" />
-                            PDF
-                        </Button>
-                    </a>
+                    <PdfActions url={routeUrl("invoices.export.pdf", invoice.id)} label="PDF facture" />
                     {canManage && open && (
                         <Button
                             variant="accent"

@@ -44,6 +44,7 @@ class EnergyStudyController extends Controller
             'project' => $project->load('client:id,name'),
             'building' => $building,
             'appliances' => $building->appliances,
+            'applianceLibrary' => \App\Domains\EnergyConsumption\Models\ApplianceTemplate::pickerList($project->organization_id),
             'currentRun' => $currentRun,
             'history' => $history,
         ]);

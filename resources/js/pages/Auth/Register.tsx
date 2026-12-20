@@ -26,7 +26,7 @@ export default function Register() {
                         <BrandMark size={30} />
                         <div>
                             <h1 className="font-heading text-lg font-bold text-text">
-                                Créer un espace SolarCalc
+                                Créer un compte
                             </h1>
                             <p className="text-xs text-muted">
                                 Espace personnel ou bureau d&apos;études isolé

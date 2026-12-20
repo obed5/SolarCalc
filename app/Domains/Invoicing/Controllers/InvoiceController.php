@@ -139,13 +139,15 @@ class InvoiceController extends Controller
         return $this->pdfResponse($this->pdf->quotation($quotation), $quotation->reference);
     }
 
+    /** Affiché dans le navigateur (voir / imprimer) ; ?mode=download force l'enregistrement du fichier. */
     private function pdfResponse(string $binary, string $reference): HttpResponse
     {
         $safe = preg_replace('/[^A-Za-z0-9_\-.]/', '_', $reference) ?: 'document';
+        $disposition = request()->query('mode') === 'download' ? 'attachment' : 'inline';
 
         return response($binary, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.$safe.'.pdf"',
+            'Content-Disposition' => $disposition.'; filename="'.$safe.'.pdf"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

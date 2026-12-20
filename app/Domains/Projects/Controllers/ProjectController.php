@@ -65,7 +65,7 @@ class ProjectController extends Controller
             'normProfiles' => NormProfile::visibleToOrganization($user->organization_id)
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'code', 'name', 'country_code', 'edition_version', 'standard_reference']),
+                ->get(['id', 'code', 'name', 'country_code', 'edition_version', 'standard_reference', 'applicability_scope', 'max_vdrop_dc_pct', 'max_vdrop_ac_lighting_pct', 'max_vdrop_ac_other_pct']),
             'filters' => [
                 'search' => $search,
                 'status' => $status,
@@ -114,7 +114,7 @@ class ProjectController extends Controller
             'normProfiles' => NormProfile::visibleToOrganization($project->organization_id)
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'code', 'name', 'country_code', 'edition_version', 'standard_reference']),
+                ->get(['id', 'code', 'name', 'country_code', 'edition_version', 'standard_reference', 'applicability_scope', 'max_vdrop_dc_pct', 'max_vdrop_ac_lighting_pct', 'max_vdrop_ac_other_pct']),
         ]);
     }
 
@@ -197,7 +197,7 @@ class ProjectController extends Controller
 
         return response($xml, 200, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="SolarCalc_'.$safeRef.'.xls"',
+            'Content-Disposition' => 'attachment; filename="'.preg_replace('/[^A-Za-z0-9]+/', '_', (string) config('app.name')).'_'.$safeRef.'.xls"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

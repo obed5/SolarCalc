@@ -12,6 +12,8 @@ import {
     Zap,
 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { EARTHING_SYSTEMS, TERMS, earthingDescription, describeOption, normProfileDescription } from '@/lib/glossary';
+import { Term } from '@/components/ui/Term';
 import {
     AlertBanner,
     Badge,
@@ -227,6 +229,7 @@ export default function CalculatorsIndex({
                 <div className="grid gap-4 md:grid-cols-3 md:items-center">
                     <SelectField
                         label="Profil normatif actif"
+                        hint={normProfileDescription(normProfiles.find((n) => String(n.id) === String(normId)))}
                         value={normId}
                         onChange={(e) => setNormId(e.target.value)}
                     >
@@ -490,10 +493,12 @@ export default function CalculatorsIndex({
                                 {installKind === 'earthing_rcd' && (
                                     <div className="space-y-3">
                                         <div className="grid grid-cols-2 gap-3">
-                                            <SelectField label="Régime de neutre" value={String(installParams.earthing_system)} onChange={(e) => setInstallParams({ ...installParams, earthing_system: e.target.value })}>
-                                                <option value="TT">TT</option>
-                                                <option value="TN-S">TN-S</option>
-                                                <option value="IT">IT</option>
+                                            <SelectField label="Régime de neutre" hint={earthingDescription(String(installParams.earthing_system))} value={String(installParams.earthing_system)} onChange={(e) => setInstallParams({ ...installParams, earthing_system: e.target.value })}>
+                                                {['TT', 'TN-S', 'IT'].map((code) => (
+                                                    <option key={code} value={code}>
+                                                        {EARTHING_SYSTEMS[code].option}
+                                                    </option>
+                                                ))}
                                             </SelectField>
                                             <SelectField label="Sensibilité DDR" value={String(installParams.rcd_sensitivity_ma)} onChange={(e) => setInstallParams({ ...installParams, rcd_sensitivity_ma: e.target.value })}>
                                                 <option value="30">30 mA</option>
@@ -541,7 +546,7 @@ export default function CalculatorsIndex({
                                     className="mt-4 space-y-3"
                                 >
                                     <div className="grid grid-cols-2 gap-3">
-                                        <SelectField label="Technologie" value={ctrl.controller_type} onChange={(e) => setCtrl({ ...ctrl, controller_type: e.target.value })}>
+                                        <SelectField label="Technologie" hint={describeOption('controller_type', ctrl.controller_type)} value={ctrl.controller_type} onChange={(e) => setCtrl({ ...ctrl, controller_type: e.target.value })}>
                                             <option value="MPPT">MPPT</option>
                                             <option value="PWM">PWM</option>
                                         </SelectField>
@@ -642,8 +647,8 @@ export default function CalculatorsIndex({
                                         </div>
                                         <div className="mt-2 grid grid-cols-2 gap-2 font-mono tabular-nums sm:grid-cols-4">
                                             <div>Section : <strong className="text-primary">{formatNumber(cable.recommended_section_mm2 as number, 1)} mm²</strong></div>
-                                            <div>Iz corrigé : <strong>{formatNumber(cable.corrected_ampacity_iz_a as number, 1)} A</strong></div>
-                                            <div>ΔU : <strong>{formatNumber(cable.voltage_drop_pct as number, 2)} % ({formatNumber(cable.voltage_drop_v as number, 2)} V)</strong></div>
+                                            <div><Term term="iz">Iz</Term> corrigé : <strong>{formatNumber(cable.corrected_ampacity_iz_a as number, 1)} A</strong></div>
+                                            <div><Term term="voltage_drop">ΔU</Term> : <strong>{formatNumber(cable.voltage_drop_pct as number, 2)} % ({formatNumber(cable.voltage_drop_v as number, 2)} V)</strong></div>
                                             <div>Facteurs : <strong>kT={String(cable.k_temp)} · kg={String(cable.k_group)}</strong></div>
                                         </div>
                                         <div className="mt-2 text-text">

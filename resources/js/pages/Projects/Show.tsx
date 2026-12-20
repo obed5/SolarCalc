@@ -17,6 +17,8 @@ import {
     Trash2,
 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { EarthingOptions, Term } from '@/components/ui/Term';
+import { TERMS, earthingDescription, describeOption, normProfileDescription } from '@/lib/glossary';
 import {
     Badge,
     Button,
@@ -278,7 +280,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                                     <div className="mt-2 space-y-1 text-xs text-muted tabular-nums">
                                         <div>
                                             {PHASE_TYPE_LABELS[b.phase_type] ?? b.phase_type} · {b.nominal_voltage_v} V /{' '}
-                                            {b.frequency_hz} Hz · Neutre {b.earthing_system}
+                                            {b.frequency_hz} Hz · Neutre <Term earthing={b.earthing_system}>{b.earthing_system}</Term>
                                         </div>
                                         <div>
                                             Toiture : {b.roof_area_m2 !== null ? `${formatNumber(b.roof_area_m2, 1)} m²` : '—'} ·
@@ -461,14 +463,14 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                             <option value="agricultural">Agricole</option>
                             <option value="other">Autre</option>
                         </SelectField>
-                        <SelectField label="Type de système" value={bldForm.data.system_type} onChange={(e) => bldForm.setData('system_type', e.target.value)}>
+                        <SelectField label="Type de système" hint={describeOption('system_type', bldForm.data.system_type)} value={bldForm.data.system_type} onChange={(e) => bldForm.setData('system_type', e.target.value)}>
                             <option value="hybrid">Hybride (PV + Batteries + Réseau/GE)</option>
                             <option value="off_grid">Autonome (Off-grid)</option>
                             <option value="on_grid">Raccordé réseau (On-grid)</option>
                             <option value="backup">Secours (Backup)</option>
                         </SelectField>
                         <SelectField
-                            label="Phase"
+                            label="Phase" hint={describeOption('phase_type', bldForm.data.phase_type)}
                             value={bldForm.data.phase_type}
                             onChange={(e) =>
                                 bldForm.setData({
@@ -482,20 +484,17 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                             <option value="single_phase">Monophasé (1~ 230 V)</option>
                         </SelectField>
                         <InputField label="Tension nominale" unit="V" type="number" required value={bldForm.data.nominal_voltage_v} onChange={(e) => bldForm.setData('nominal_voltage_v', e.target.value)} />
-                        <SelectField label="Fréquence" value={bldForm.data.frequency_hz} onChange={(e) => bldForm.setData('frequency_hz', e.target.value)}>
+                        <SelectField label="Fréquence" hint={describeOption('frequency_hz', bldForm.data.frequency_hz)} value={bldForm.data.frequency_hz} onChange={(e) => bldForm.setData('frequency_hz', e.target.value)}>
                             <option value="50">50 Hz</option>
                             <option value="60">60 Hz</option>
                         </SelectField>
-                        <SelectField label="Régime de neutre" value={bldForm.data.earthing_system} onChange={(e) => bldForm.setData('earthing_system', e.target.value)}>
-                            <option value="TT">TT</option>
-                            <option value="TN-S">TN-S</option>
-                            <option value="TN-C-S">TN-C-S</option>
-                            <option value="IT">IT</option>
+                        <SelectField label="Régime de neutre" hint={earthingDescription(bldForm.data.earthing_system)} value={bldForm.data.earthing_system} onChange={(e) => bldForm.setData('earthing_system', e.target.value)}>
+                            <EarthingOptions />
                         </SelectField>
                         <InputField label="Surface toiture dispo." unit="m²" type="number" step="0.1" value={bldForm.data.roof_area_m2} onChange={(e) => bldForm.setData('roof_area_m2', e.target.value)} />
-                        <InputField label="Inclinaison toiture" unit="°" type="number" value={bldForm.data.roof_tilt_deg} onChange={(e) => bldForm.setData('roof_tilt_deg', e.target.value)} />
-                        <InputField label="Azimut" unit="°" type="number" value={bldForm.data.roof_azimuth_deg} onChange={(e) => bldForm.setData('roof_azimuth_deg', e.target.value)} />
-                        <InputField label="Pertes ombrage estimées" unit="%" type="number" step="0.5" value={bldForm.data.shading_loss_pct} onChange={(e) => bldForm.setData('shading_loss_pct', e.target.value)} />
+                        <InputField label="Inclinaison toiture" hint={TERMS.roof_tilt_deg} unit="°" type="number" value={bldForm.data.roof_tilt_deg} onChange={(e) => bldForm.setData('roof_tilt_deg', e.target.value)} />
+                        <InputField label="Azimut" hint={TERMS.roof_azimuth_deg} unit="°" type="number" value={bldForm.data.roof_azimuth_deg} onChange={(e) => bldForm.setData('roof_azimuth_deg', e.target.value)} />
+                        <InputField label="Pertes ombrage estimées" hint={TERMS.shading_loss_pct} unit="%" type="number" step="0.5" value={bldForm.data.shading_loss_pct} onChange={(e) => bldForm.setData('shading_loss_pct', e.target.value)} />
                     </div>
                     <TextareaField label="Notes" rows={2} value={bldForm.data.notes} onChange={(e) => bldForm.setData('notes', e.target.value)} />
                     <div className="flex justify-end gap-2 border-t border-border pt-4">
@@ -520,7 +519,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                             <option value="archived">Archivé</option>
                         </SelectField>
                         <InputField label="Nom du projet" required value={editForm.data.name} onChange={(e) => editForm.setData('name', e.target.value)} error={editForm.errors.name} className="sm:col-span-2" />
-                        <SelectField label="Profil normatif" value={editForm.data.norm_profile_id} onChange={(e) => editForm.setData('norm_profile_id', e.target.value)}>
+                        <SelectField label="Profil normatif" hint={normProfileDescription(normProfiles.find((n) => String(n.id) === String(editForm.data.norm_profile_id)))} value={editForm.data.norm_profile_id} onChange={(e) => editForm.setData('norm_profile_id', e.target.value)}>
                             {normProfiles.map((n) => <option key={n.id} value={n.id}>{n.code} — {n.name}</option>)}
                         </SelectField>
                         <SelectField label="Visibilité" value={editForm.data.visibility} onChange={(e) => editForm.setData('visibility', e.target.value as 'organization' | 'private' | 'shared')}>
@@ -531,10 +530,10 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                         <InputField label="Ville" value={editForm.data.city} onChange={(e) => editForm.setData('city', e.target.value)} error={editForm.errors.city} />
                         <InputField label="Latitude" type="number" step="0.0001" value={editForm.data.latitude} onChange={(e) => editForm.setData('latitude', e.target.value)} error={editForm.errors.latitude} />
                         <InputField label="Longitude" type="number" step="0.0001" value={editForm.data.longitude} onChange={(e) => editForm.setData('longitude', e.target.value)} error={editForm.errors.longitude} />
-                        <InputField label="HSP annuelle" unit="h/j" type="number" step="0.01" value={editForm.data.site_hsp_annual} onChange={(e) => editForm.setData('site_hsp_annual', e.target.value)} error={editForm.errors.site_hsp_annual} />
+                        <InputField label="HSP annuelle" hint={TERMS.hsp} unit="h/j" type="number" step="0.01" value={editForm.data.site_hsp_annual} onChange={(e) => editForm.setData('site_hsp_annual', e.target.value)} error={editForm.errors.site_hsp_annual} />
                         <InputField label="Source données solaires" value={editForm.data.solar_data_source} onChange={(e) => editForm.setData('solar_data_source', e.target.value)} error={editForm.errors.solar_data_source} />
-                        <InputField label="T° min" unit="°C" type="number" step="0.5" value={editForm.data.site_temp_min_c} onChange={(e) => editForm.setData('site_temp_min_c', e.target.value)} error={editForm.errors.site_temp_min_c} />
-                        <InputField label="T° max" unit="°C" type="number" step="0.5" value={editForm.data.site_temp_max_c} onChange={(e) => editForm.setData('site_temp_max_c', e.target.value)} error={editForm.errors.site_temp_max_c} />
+                        <InputField label="T° min" hint={TERMS.site_temp_min} unit="°C" type="number" step="0.5" value={editForm.data.site_temp_min_c} onChange={(e) => editForm.setData('site_temp_min_c', e.target.value)} error={editForm.errors.site_temp_min_c} />
+                        <InputField label="T° max" hint={TERMS.site_temp_max} unit="°C" type="number" step="0.5" value={editForm.data.site_temp_max_c} onChange={(e) => editForm.setData('site_temp_max_c', e.target.value)} error={editForm.errors.site_temp_max_c} />
                     </div>
                     <TextareaField label="Description" rows={2} value={editForm.data.description} onChange={(e) => editForm.setData('description', e.target.value)} error={editForm.errors.description} />
                     <div className="flex justify-end gap-2 border-t border-border pt-4">

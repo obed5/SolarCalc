@@ -301,6 +301,10 @@ class SalesPipelineTest extends TestCase
         $qpdf = $this->actingAs($engineer)->get("/quotations/{$quotation->id}/export/pdf");
         $qpdf->assertOk();
         $this->assertStringStartsWith('%PDF-', $qpdf->getContent());
+        // Voir / imprimer : affiché dans le navigateur ; Télécharger : enregistré comme fichier.
+        $this->assertStringStartsWith('inline;', (string) $qpdf->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('inline;', (string) $this->actingAs($engineer)->get("/quotations/{$quotation->id}/export/pdf?mode=inline")->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('attachment;', (string) $this->actingAs($engineer)->get("/invoices/{$invoice->id}/export/pdf?mode=download")->headers->get('Content-Disposition'));
 
         // Tableau de bord des factures
         $this->actingAs($engineer)->get('/invoices')

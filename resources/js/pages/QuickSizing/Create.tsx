@@ -3,6 +3,9 @@ import { Head, useForm } from '@inertiajs/react';
 import axios, { AxiosError } from 'axios';
 import { ArrowLeft, ArrowRight, BatteryCharging, Check, Cpu, MapPin, Minus, Plug, Plus, Sun, Trash2, Zap } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { TERMS, describeOption } from '@/lib/glossary';
+import { ApplianceLibraryPicker } from '@/components/domain/ApplianceLibraryPicker';
+import type { ApplianceTemplate } from '@/types';
 import { AlertBanner, Badge, Button, Card, CheckboxField, InputField, KpiCard, SelectField } from '@/components/ui/Primitives';
 import { FinancialSummary, type FinancialOutputs } from '@/components/domain/FinancialSummary';
 import { formatMoney, formatNumber } from '@/lib/format';
@@ -29,23 +32,6 @@ interface ApplianceRow {
     period: Period;
 }
 
-/**
- * Valeurs indicatives d'usage courant, toutes modifiables. Le facteur d'utilisation traduit
- * le cycle réel (un réfrigérateur ne tourne pas à pleine puissance 24 h/24) et le facteur de
- * démarrage la pointe des moteurs/compresseurs que l'onduleur doit encaisser.
- */
-const PRESETS: Array<ApplianceRow & { label: string }> = [
-    { label: 'Ampoule LED', name: 'Ampoules LED', category: 'lighting', rated_power_w: '10', quantity: '8', daily_hours: '6', utilization_factor: '1', startup_factor: '1', period: 'night' },
-    { label: 'Réfrigérateur', name: 'Réfrigérateur', category: 'cooling', rated_power_w: '150', quantity: '1', daily_hours: '24', utilization_factor: '0.35', startup_factor: '5', period: 'all' },
-    { label: 'Congélateur', name: 'Congélateur', category: 'cooling', rated_power_w: '200', quantity: '1', daily_hours: '24', utilization_factor: '0.4', startup_factor: '5', period: 'all' },
-    { label: 'Télévision', name: 'Télévision LED', category: 'it_office', rated_power_w: '80', quantity: '1', daily_hours: '5', utilization_factor: '1', startup_factor: '1', period: 'night' },
-    { label: 'Ventilateur', name: 'Ventilateur', category: 'hvac', rated_power_w: '60', quantity: '2', daily_hours: '8', utilization_factor: '1', startup_factor: '2', period: 'all' },
-    { label: 'Climatiseur 1 CV', name: 'Climatiseur split 1 CV', category: 'hvac', rated_power_w: '900', quantity: '1', daily_hours: '6', utilization_factor: '0.6', startup_factor: '3', period: 'day' },
-    { label: 'Ordinateur portable', name: 'Ordinateur portable', category: 'it_office', rated_power_w: '65', quantity: '2', daily_hours: '8', utilization_factor: '0.7', startup_factor: '1', period: 'day' },
-    { label: 'Pompe à eau 0,75 kW', name: 'Pompe à eau', category: 'motor', rated_power_w: '750', quantity: '1', daily_hours: '2', utilization_factor: '1', startup_factor: '4', period: 'day' },
-    { label: 'Fer à repasser', name: 'Fer à repasser', category: 'other', rated_power_w: '1200', quantity: '1', daily_hours: '0.5', utilization_factor: '0.5', startup_factor: '1', period: 'day' },
-    { label: 'Box internet / routeur', name: 'Routeur Wi-Fi', category: 'it_office', rated_power_w: '12', quantity: '1', daily_hours: '24', utilization_factor: '1', startup_factor: '1', period: 'all' },
-];
 
 const CATEGORY_LABELS: Record<string, string> = {
     lighting: 'Éclairage',
@@ -107,13 +93,16 @@ export default function QuickSizingCreate({
     batteries,
     inverters,
     exchangeRate,
+    applianceLibrary = [],
 }: {
     clients: Array<{ id: number; name: string; city: string | null }>;
     panels: CatalogItem[];
     batteries: CatalogItem[];
     inverters: CatalogItem[];
     exchangeRate: number;
+    applianceLibrary?: ApplianceTemplate[];
 }) {
+    const [showLibrary, setShowLibrary] = useState(true);
     const [step, setStep] = useState(1);
     const [preview, setPreview] = useState<Preview | null>(null);
     const [loading, setLoading] = useState(false);
@@ -167,7 +156,7 @@ export default function QuickSizingCreate({
     const err = (k: string) => errors[k];
 
     const selectedBattery = batteries.find((b) => String(b.id) === d.battery_id);
-    const dodHint = selectedBattery?.specs_json.max_dod_pct ? `Fiche batterie : ${selectedBattery.specs_json.max_dod_pct} %` : 'Laisser vide = valeur de la fiche batterie';
+    const dodHint = `${TERMS.dod_pct} ${selectedBattery?.specs_json.max_dod_pct ? `Fiche batterie : ${selectedBattery.specs_json.max_dod_pct} %.` : 'Laisser vide = valeur de la fiche batterie.'}`;
 
     const runPreview = async (overrides: Partial<typeof d> = {}) => {
         setLoading(true);
@@ -199,9 +188,10 @@ export default function QuickSizingCreate({
         runPreview({ [key]: value });
     };
 
-    const addAppliance = (preset?: (typeof PRESETS)[number]) => {
-        const row: ApplianceRow = preset
-            ? { name: preset.name, category: preset.category, rated_power_w: preset.rated_power_w, quantity: preset.quantity, daily_hours: preset.daily_hours, utilization_factor: preset.utilization_factor, startup_factor: preset.startup_factor, period: preset.period }
+    /** Ajoute une ligne, vide ou remplie depuis un appareil type de la bibliothèque (valeurs modifiables). */
+    const addAppliance = (t?: ApplianceTemplate) => {
+        const row: ApplianceRow = t
+            ? { name: t.name, category: t.category, rated_power_w: String(t.rated_power_w), quantity: '1', daily_hours: String(t.daily_hours), utilization_factor: String(t.utilization_factor), startup_factor: String(t.startup_factor), period: t.period }
             : { name: '', category: 'other', rated_power_w: '', quantity: '1', daily_hours: '', utilization_factor: '1', startup_factor: '1', period: 'all' };
         form.setData('appliances', [...d.appliances, row]);
     };
@@ -291,9 +281,9 @@ export default function QuickSizingCreate({
                         </SelectField>
                         <InputField label="Ville" required value={d.city} onChange={(e) => form.setData('city', e.target.value)} error={err('city')} />
                         <InputField label="Pays" required value={d.country} onChange={(e) => form.setData('country', e.target.value)} error={err('country')} />
-                        <InputField label="Ensoleillement (HSP)" unit="h/j" type="number" step="0.01" required value={d.hsp_hours_per_day} onChange={(e) => form.setData('hsp_hours_per_day', e.target.value)} error={err('hsp_hours_per_day')} hint="Mois le plus défavorable, ex. PVGIS / NASA POWER" />
-                        <InputField label="Température minimale du site" unit="°C" type="number" step="0.5" required value={d.site_temp_min_c} onChange={(e) => form.setData('site_temp_min_c', e.target.value)} error={err('site_temp_min_c')} hint="Sert à limiter la tension des chaînes" />
-                        <InputField label="Température maximale du site" unit="°C" type="number" step="0.5" required value={d.site_temp_max_c} onChange={(e) => form.setData('site_temp_max_c', e.target.value)} error={err('site_temp_max_c')} />
+                        <InputField label="Ensoleillement (HSP)" unit="h/j" type="number" step="0.01" required value={d.hsp_hours_per_day} onChange={(e) => form.setData('hsp_hours_per_day', e.target.value)} error={err('hsp_hours_per_day')} hint={`${TERMS.hsp} Retenir le mois le plus défavorable (PVGIS, NASA POWER).`} />
+                        <InputField label="Température minimale du site" hint={TERMS.site_temp_min} unit="°C" type="number" step="0.5" required value={d.site_temp_min_c} onChange={(e) => form.setData('site_temp_min_c', e.target.value)} error={err('site_temp_min_c')} />
+                        <InputField label="Température maximale du site" hint={TERMS.site_temp_max} unit="°C" type="number" step="0.5" required value={d.site_temp_max_c} onChange={(e) => form.setData('site_temp_max_c', e.target.value)} error={err('site_temp_max_c')} />
                         <InputField label="Source des données solaires" value={d.solar_data_source} onChange={(e) => form.setData('solar_data_source', e.target.value)} hint="ex. PVGIS 5.2" />
                     </div>
                 </Card>
@@ -323,15 +313,19 @@ export default function QuickSizingCreate({
                     {d.consumption_mode === 'appliances' ? (
                         <>
                             <div className="flex flex-wrap gap-1.5">
-                                {PRESETS.map((p) => (
-                                    <button key={p.label} type="button" onClick={() => addAppliance(p)} className="rounded border border-border px-2.5 py-1 text-xs text-text hover:border-primary hover:text-primary">
-                                        + {p.label}
-                                    </button>
-                                ))}
+                                <button type="button" onClick={() => setShowLibrary((v) => !v)} aria-expanded={showLibrary} className="rounded border border-border px-2.5 py-1 text-xs text-text hover:border-primary hover:text-primary">
+                                    {showLibrary ? 'Masquer la bibliothèque' : 'Choisir dans la bibliothèque d’appareils'}
+                                </button>
                                 <button type="button" onClick={() => addAppliance()} className="rounded border border-dashed border-primary px-2.5 py-1 text-xs font-semibold text-primary">
                                     + Autre appareil
                                 </button>
                             </div>
+                            {showLibrary && (
+                                <div>
+                                    <ApplianceLibraryPicker templates={applianceLibrary} onPick={(t) => addAppliance(t)} heightClass="max-h-56" />
+                                    <p className="mt-1 text-xs text-muted">Un clic ajoute l’appareil à la liste ci-dessous ; ajustez ensuite la quantité, la puissance et la durée.</p>
+                                </div>
+                            )}
                             {err('appliances') && <p className="text-xs text-danger">{err('appliances')}</p>}
                             {d.appliances.length > 0 && (
                                 <div className="overflow-x-auto">
@@ -423,12 +417,12 @@ export default function QuickSizingCreate({
                     <Card className="space-y-3 p-5">
                         <h2 className="font-heading text-sm font-bold text-text">Installation</h2>
                         <div className="grid grid-cols-2 gap-3">
-                            <SelectField label="Type de système" value={d.system_type} onChange={(e) => form.setData('system_type', e.target.value as typeof d.system_type)}>
+                            <SelectField label="Type de système" hint={describeOption('system_type', d.system_type)} value={d.system_type} onChange={(e) => form.setData('system_type', e.target.value as typeof d.system_type)}>
                                 <option value="off_grid">Autonome (sans réseau)</option>
                                 <option value="hybrid">Hybride (réseau/groupe + batteries)</option>
                                 <option value="on_grid">Réseau sans batterie</option>
                             </SelectField>
-                            <SelectField label="Alimentation" value={d.phase_type} onChange={(e) => form.setData('phase_type', e.target.value as typeof d.phase_type)}>
+                            <SelectField label="Alimentation" hint={describeOption('phase_type', d.phase_type)} value={d.phase_type} onChange={(e) => form.setData('phase_type', e.target.value as typeof d.phase_type)}>
                                 <option value="single_phase">Monophasé 230 V</option>
                                 <option value="three_phase">Triphasé 400 V</option>
                             </SelectField>
@@ -451,15 +445,15 @@ export default function QuickSizingCreate({
                                     ))}
                                 </SelectField>
                                 <div className="grid grid-cols-3 gap-3">
-                                    <InputField label="Autonomie" unit="j" type="number" step="0.5" min={0.5} value={d.autonomy_days} onChange={(e) => form.setData('autonomy_days', e.target.value)} error={err('autonomy_days')} />
-                                    <SelectField label="Tension batterie" value={d.bus_voltage_v} onChange={(e) => form.setData('bus_voltage_v', e.target.value)}>
+                                    <InputField label="Autonomie" hint={TERMS.autonomy_days} unit="j" type="number" step="0.5" min={0.5} value={d.autonomy_days} onChange={(e) => form.setData('autonomy_days', e.target.value)} error={err('autonomy_days')} />
+                                    <SelectField label="Tension batterie" hint={describeOption('bus_voltage_v', d.bus_voltage_v)} value={d.bus_voltage_v} onChange={(e) => form.setData('bus_voltage_v', e.target.value)}>
                                         {['12', '24', '48'].map((v) => (
                                             <option key={v} value={v}>
                                                 {v} V
                                             </option>
                                         ))}
                                     </SelectField>
-                                    <InputField label="Décharge max." unit="%" type="number" value={d.dod_pct} onChange={(e) => form.setData('dod_pct', e.target.value)} error={err('dod_pct')} hint={dodHint} />
+                                    <InputField label="Profondeur de décharge max. (DoD)" unit="%" type="number" value={d.dod_pct} onChange={(e) => form.setData('dod_pct', e.target.value)} error={err('dod_pct')} hint={dodHint} />
                                 </div>
                             </>
                         )}
@@ -502,7 +496,7 @@ export default function QuickSizingCreate({
                             {d.has_generator && (
                                 <div className="grid grid-cols-2 gap-3">
                                     <InputField label="Prix du gazole" unit={`${d.price_currency}/L`} type="number" step="any" required value={d.fuel_price_per_liter} onChange={(e) => form.setData('fuel_price_per_liter', e.target.value)} error={err('fuel_price_per_liter')} />
-                                    <InputField label="Rendement du groupe" unit="kWh/L" type="number" step="0.1" value={d.generator_kwh_per_liter} onChange={(e) => form.setData('generator_kwh_per_liter', e.target.value)} />
+                                    <InputField label="Rendement du groupe" hint={TERMS.generator_kwh_per_liter} unit="kWh/L" type="number" step="0.1" value={d.generator_kwh_per_liter} onChange={(e) => form.setData('generator_kwh_per_liter', e.target.value)} />
                                 </div>
                             )}
                         </Card>

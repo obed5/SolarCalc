@@ -125,6 +125,12 @@ class Phase5ElectricalEditorTest extends TestCase
         $pdfResp->assertOk();
         $pdfResp->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF-', $pdfResp->getContent());
+        $this->assertStringStartsWith('attachment;', (string) $pdfResp->headers->get('Content-Disposition'));
+
+        $inline = $this->actingAs($engineer)
+            ->get("/projects/{$project->id}/buildings/{$building->id}/diagrams/{$diagram->id}/export/pdf?version=2&mode=inline");
+        $inline->assertOk();
+        $this->assertStringStartsWith('inline;', (string) $inline->headers->get('Content-Disposition'));
     }
 
     public function test_viewer_cannot_save_diagram_version_and_cross_org_is_blocked(): void

@@ -21,6 +21,7 @@ class EquipmentCatalogService
     {
         return DB::transaction(function () use ($data, $actor, $datasheetFile): EquipmentItem {
             unset($data['datasheet_file']);
+            $data['specs_json'] = $this->cleanSpecs($data['specs_json'] ?? []);
 
             if ($datasheetFile) {
                 $data['datasheet_file_path'] = $datasheetFile->store('datasheets', 'local');
@@ -50,6 +51,7 @@ class EquipmentCatalogService
     {
         return DB::transaction(function () use ($item, $data, $actor, $datasheetFile): EquipmentItem {
             unset($data['datasheet_file']);
+            $data['specs_json'] = $this->cleanSpecs($data['specs_json'] ?? []);
 
             if ($datasheetFile) {
                 $data['datasheet_file_path'] = $datasheetFile->store('datasheets', 'local');
@@ -66,6 +68,21 @@ class EquipmentCatalogService
 
             return $item->refresh();
         });
+    }
+
+    /**
+     * Une caractéristique laissée vide reste absente (jamais enregistrée à 0 ou null) :
+     * les moteurs la signalent alors comme donnée manquante. Les nombres envoyés en texte par le
+     * formulaire (multipart) sont stockés en nombres.
+     *
+     * @param  array<string, mixed>  $specs
+     * @return array<string, mixed>
+     */
+    private function cleanSpecs(array $specs): array
+    {
+        $specs = array_filter($specs, static fn ($v) => $v !== null && $v !== '');
+
+        return array_map(static fn ($v) => is_string($v) && is_numeric($v) ? $v + 0 : $v, $specs);
     }
 
     public function delete(EquipmentItem $item, User $actor): void

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { PdfActions } from '@/components/ui/PdfActions';
 import {
     AlignHorizontalJustifyStart,
     AlignVerticalJustifyStart,
@@ -8,7 +9,6 @@ import {
     Eye,
     EyeOff,
     FileCode2,
-    FileDown,
     Grid,
     Image as ImageIcon,
     Layers,
@@ -757,12 +757,7 @@ export default function ElectricalEditor({
                     >
                         <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" /> DXF
                     </button>
-                    <a
-                        href={pdfExportUrl}
-                        className="inline-flex items-center gap-1 rounded bg-sidebar-surface px-2 py-1.5 font-medium hover:opacity-90"
-                    >
-                        <FileDown className="h-3.5 w-3.5" aria-hidden="true" /> PDF
-                    </a>
+                    <PdfActions url={pdfExportUrl} label="PDF" variant="toolbar" />
                     {canEdit && (
                         <>
                             {isDirty && (

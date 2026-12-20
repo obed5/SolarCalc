@@ -1,7 +1,8 @@
 import React from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { Download, FileSpreadsheet, FileText, Sparkles } from '@/components/ui/icons';
+import { FileSpreadsheet, FileText, Sparkles } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { PdfActions } from '@/components/ui/PdfActions';
 import {
     AlertBanner,
     Badge,
@@ -221,12 +222,7 @@ export default function ReportsIndex({
                                         </div>
                                     </div>
                                     {canExport && (
-                                        <a href={routeUrl('reports.download', r.id)}>
-                                            <Button variant="secondary" size="sm">
-                                                <Download className="h-3.5 w-3.5" />
-                                                Télécharger PDF
-                                            </Button>
-                                        </a>
+                                        <PdfActions url={routeUrl('reports.download', r.id)} label="PDF" />
                                     )}
                                 </div>
                             ))

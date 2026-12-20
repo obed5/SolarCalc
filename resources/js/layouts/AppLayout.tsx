@@ -3,11 +3,11 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     Asleep,
     Box,
+    Plug,
     Calculator,
     CheckmarkFilled,
     ChevronDown,
     Close,
-    ColorPalette,
     Dashboard,
     Document,
     ErrorFilled,
@@ -298,8 +298,8 @@ export default function AppLayout({
             label: 'Ressources',
             items: [
                 { label: 'Catalogue matériel', href: routeUrl('catalog.index'), icon: Box, activeMatch: '/catalog' },
+                { label: 'Bibliothèque d’appareils', href: routeUrl('appliance-library.index'), icon: Plug, activeMatch: '/appliance-library' },
                 { label: 'Rapports & exports', href: routeUrl('reports.index'), icon: Document, activeMatch: '/reports' },
-                { label: 'Guide de style', href: '/style-guide', icon: ColorPalette, activeMatch: '/style-guide' },
             ],
         },
     ];
@@ -354,12 +354,12 @@ export default function AppLayout({
 
             <header className="sticky top-0 z-30 border-b border-border bg-surface-raised">
                 <div className="flex h-14 items-center gap-2 px-3 sm:px-5">
-                    <Link href={dashboardItem.href} className="mr-3 flex items-center gap-2" aria-label="SolarCalc — tableau de bord">
+                    <Link href={dashboardItem.href} className="mr-3 flex items-center gap-2" aria-label={`${app.name} — tableau de bord`}>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" strokeWidth="2" aria-hidden="true">
                             <circle cx="12" cy="12" r="4" />
                             <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
                         </svg>
-                        <span className="font-heading text-base font-extrabold tracking-tight">SolarCalc</span>
+                        <span className="font-heading text-base font-extrabold tracking-tight">{app.name}</span>
                     </Link>
 
                     <nav aria-label="Navigation principale" className="hidden items-center gap-1 lg:flex">
@@ -472,7 +472,7 @@ export default function AppLayout({
                         <Security size={16} aria-hidden="true" className="shrink-0 text-annotation" />
                         <span>{app.disclaimer}</span>
                     </span>
-                    <span className="mono-label">Moteur SolarCalc v{app.engine_version}</span>
+                    <span className="mono-label">Moteur de calcul v{app.engine_version}</span>
                 </div>
             </footer>
 

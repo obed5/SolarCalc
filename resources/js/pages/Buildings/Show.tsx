@@ -14,6 +14,8 @@ import {
     Zap,
 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { EarthingOptions, Term } from '@/components/ui/Term';
+import { TERMS, earthingDescription, describeOption } from '@/lib/glossary';
 import {
     Badge,
     Button,
@@ -166,7 +168,7 @@ export default function BuildingShow({ project, building }: { project: Project; 
                         <div className="text-muted">Schéma de liaison à la terre</div>
                         <div className="mt-1 flex items-center gap-1.5 font-mono font-semibold text-text">
                             <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
-                            Régime {building.earthing_system}
+                            Régime de neutre <Term earthing={building.earthing_system}>{building.earthing_system}</Term>
                         </div>
                     </div>
                     <div>
@@ -225,31 +227,28 @@ export default function BuildingShow({ project, building }: { project: Project; 
                             <option value="agricultural">Agricole</option>
                             <option value="other">Autre</option>
                         </SelectField>
-                        <SelectField label="Système" value={form.data.system_type} onChange={(e) => form.setData('system_type', e.target.value as Building['system_type'])}>
+                        <SelectField label="Système" hint={describeOption('system_type', form.data.system_type)} value={form.data.system_type} onChange={(e) => form.setData('system_type', e.target.value as Building['system_type'])}>
                             <option value="hybrid">Hybride</option>
                             <option value="off_grid">Autonome</option>
                             <option value="on_grid">On-grid</option>
                             <option value="backup">Backup</option>
                         </SelectField>
-                        <SelectField label="Phase" value={form.data.phase_type} onChange={(e) => form.setData('phase_type', e.target.value as Building['phase_type'])}>
+                        <SelectField label="Phase" hint={describeOption('phase_type', form.data.phase_type)} value={form.data.phase_type} onChange={(e) => form.setData('phase_type', e.target.value as Building['phase_type'])}>
                             <option value="single_phase">Monophasé</option>
                             <option value="three_phase">Triphasé</option>
                         </SelectField>
                         <InputField label="Tension nominale" unit="V" type="number" value={form.data.nominal_voltage_v} onChange={(e) => form.setData('nominal_voltage_v', e.target.value)} error={form.errors.nominal_voltage_v} />
-                        <SelectField label="Fréquence" value={form.data.frequency_hz} onChange={(e) => form.setData('frequency_hz', e.target.value)}>
+                        <SelectField label="Fréquence" hint={describeOption('frequency_hz', form.data.frequency_hz)} value={form.data.frequency_hz} onChange={(e) => form.setData('frequency_hz', e.target.value)}>
                             <option value="50">50 Hz</option>
                             <option value="60">60 Hz</option>
                         </SelectField>
-                        <SelectField label="Régime neutre" value={form.data.earthing_system} onChange={(e) => form.setData('earthing_system', e.target.value as Building['earthing_system'])}>
-                            <option value="TT">TT</option>
-                            <option value="TN-S">TN-S</option>
-                            <option value="TN-C-S">TN-C-S</option>
-                            <option value="IT">IT</option>
+                        <SelectField label="Régime de neutre" hint={earthingDescription(form.data.earthing_system)} value={form.data.earthing_system} onChange={(e) => form.setData('earthing_system', e.target.value as Building['earthing_system'])}>
+                            <EarthingOptions />
                         </SelectField>
                         <InputField label="Surface toiture" unit="m²" type="number" step="0.1" value={form.data.roof_area_m2} onChange={(e) => form.setData('roof_area_m2', e.target.value)} error={form.errors.roof_area_m2} />
-                        <InputField label="Inclinaison" unit="°" type="number" value={form.data.roof_tilt_deg} onChange={(e) => form.setData('roof_tilt_deg', e.target.value)} error={form.errors.roof_tilt_deg} />
-                        <InputField label="Azimut" unit="°" type="number" value={form.data.roof_azimuth_deg} onChange={(e) => form.setData('roof_azimuth_deg', e.target.value)} error={form.errors.roof_azimuth_deg} />
-                        <InputField label="Pertes ombrage" unit="%" type="number" step="0.5" value={form.data.shading_loss_pct} onChange={(e) => form.setData('shading_loss_pct', e.target.value)} error={form.errors.shading_loss_pct} />
+                        <InputField label="Inclinaison" hint={TERMS.roof_tilt_deg} unit="°" type="number" value={form.data.roof_tilt_deg} onChange={(e) => form.setData('roof_tilt_deg', e.target.value)} error={form.errors.roof_tilt_deg} />
+                        <InputField label="Azimut" hint={TERMS.roof_azimuth_deg} unit="°" type="number" value={form.data.roof_azimuth_deg} onChange={(e) => form.setData('roof_azimuth_deg', e.target.value)} error={form.errors.roof_azimuth_deg} />
+                        <InputField label="Pertes ombrage" hint={TERMS.shading_loss_pct} unit="%" type="number" step="0.5" value={form.data.shading_loss_pct} onChange={(e) => form.setData('shading_loss_pct', e.target.value)} error={form.errors.shading_loss_pct} />
                     </div>
                     <TextareaField label="Notes" rows={2} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} error={form.errors.notes} />
                     <div className="flex justify-end gap-2 border-t border-border pt-4">

@@ -62,7 +62,7 @@ function HeliotechEmblem({ size = 56 }: { size?: number }) {
  */
 export function Preloader({
     label = 'Chargement de l’espace d’ingénierie…',
-    sublabel = 'SOLARCALC · MOTEUR PV & IEC',
+    sublabel = 'MOTEUR PV & IEC',
     variant = 'inline',
     className = '',
 }: PreloaderProps) {

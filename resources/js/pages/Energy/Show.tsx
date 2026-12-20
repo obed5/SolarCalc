@@ -21,6 +21,8 @@ import {
     YAxis,
 } from 'recharts';
 import AppLayout from '@/layouts/AppLayout';
+import { ApplianceLibraryPicker } from '@/components/domain/ApplianceLibraryPicker';
+import { TERMS, describeOption } from '@/lib/glossary';
 import IssuePanel from '@/components/domain/IssuePanel';
 import { ProjectContextBar } from '@/components/domain/ProjectContextBar';
 import {
@@ -41,20 +43,21 @@ import {
     formatNumber,
     formatUnit,
 } from '@/lib/format';
-import type { Appliance, Building, CalculationRun, Project, SharedPageProps } from '@/types';
+import type { Appliance, ApplianceTemplate, Building, CalculationRun, Project, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 
 interface EnergyShowProps {
     project: Project;
     building: Building;
     appliances: Appliance[];
+    applianceLibrary?: ApplianceTemplate[];
     currentRun: CalculationRun | null;
     history: Array<Pick<CalculationRun, 'id' | 'version_number' | 'status' | 'engine_version' | 'summary_metrics_json' | 'created_at'>>;
 }
 
 const empty24h = (): number[] => Array.from({ length: 24 }, () => 0);
 
-export default function EnergyShow({ project, building, appliances, currentRun, history }: EnergyShowProps) {
+export default function EnergyShow({ project, building, appliances, applianceLibrary = [], currentRun, history }: EnergyShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
 
@@ -62,6 +65,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
     const [editing, setEditing] = useState<Appliance | null>(null);
     const [deleting, setDeleting] = useState<Appliance | null>(null);
     const [running, setRunning] = useState(false);
+    const [pickedNote, setPickedNote] = useState<string | null>(null);
     const [globalSimultaneity, setGlobalSimultaneity] = useState('1.0');
 
     const form = useForm<{
@@ -100,10 +104,37 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
 
     const openCreate = () => {
         setEditing(null);
+        setPickedNote(null);
         form.reset();
         form.setData('voltage_v', String(building.nominal_voltage_v ?? 230));
         form.clearErrors();
         setModalOpen(true);
+    };
+
+    /** Remplit le formulaire depuis un appareil type ; la quantité saisie est conservée. */
+    const pickTemplate = (t: ApplianceTemplate) => {
+        let profile: number[] | null = null;
+        if (t.period !== 'all' && Number.isInteger(t.daily_hours) && t.daily_hours > 0) {
+            // Heures actives à partir du début de la période (soir dès 18 h, journée dès 8 h).
+            profile = empty24h();
+            const start = t.period === 'night' ? 18 : 8;
+            for (let i = 0; i < Math.min(t.daily_hours, 24); i++) profile[(start + i) % 24] = 1;
+        }
+        form.setData({
+            ...form.data,
+            name: t.name,
+            category: t.category,
+            load_type: t.load_type,
+            rated_power_w: String(t.rated_power_w),
+            power_factor: String(t.power_factor),
+            startup_factor: String(t.startup_factor),
+            daily_hours: String(t.daily_hours),
+            utilization_factor: String(t.utilization_factor),
+            priority: t.priority,
+            voltage_v: t.load_type === 'DC' ? '' : form.data.voltage_v || String(building.nominal_voltage_v ?? 230),
+            hourly_profile_json: profile,
+        });
+        setPickedNote(t.notes);
     };
 
     const openEdit = (a: Appliance) => {
@@ -332,7 +363,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                                         <th className="px-4 py-2.5">Catégorie & Profil</th>
                                         <th className="px-4 py-2.5 text-right">P (W)</th>
                                         <th className="px-4 py-2.5 text-right">Qté</th>
-                                        <th className="px-4 py-2.5 text-right">h/j · j/s</th>
+                                        <th className="px-4 py-2.5 text-right" title="Heures d’utilisation par jour · jours d’utilisation par semaine">h/j · j/s</th>
                                         <th className="px-4 py-2.5 text-right">Wh/j moy.</th>
                                         <th className="px-4 py-2.5 text-right"></th>
                                     </tr>
@@ -489,6 +520,20 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                 maxWidth="max-w-3xl"
             >
                 <form onSubmit={submitAppliance} className="space-y-4">
+                    {!editing && (
+                        <div>
+                            <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                                <span className="text-xs font-semibold text-text">Choisir un appareil type</span>
+                                <Link href={routeUrl('appliance-library.index')} className="text-xs text-primary hover:underline">
+                                    Gérer la bibliothèque
+                                </Link>
+                            </div>
+                            <ApplianceLibraryPicker templates={applianceLibrary} onPick={pickTemplate} heightClass="max-h-48" />
+                            <p className="mt-1.5 text-xs text-muted">
+                                {pickedNote ?? 'Un clic remplit le formulaire ; ajustez ensuite la quantité, la puissance (plaque signalétique) et la durée.'}
+                            </p>
+                        </div>
+                    )}
                     <div className="grid gap-4 sm:grid-cols-2">
                         <InputField
                             label="Désignation"
@@ -511,6 +556,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                         </SelectField>
                         <SelectField
                             label="Type de courant"
+                            hint={describeOption('load_type', form.data.load_type)}
                             value={form.data.load_type}
                             onChange={(e) => form.setData('load_type', e.target.value as 'AC' | 'DC')}
                         >
@@ -519,6 +565,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                         </SelectField>
                         <SelectField
                             label="Priorité"
+                            hint={describeOption('priority', form.data.priority)}
                             value={form.data.priority}
                             onChange={(e) => form.setData('priority', e.target.value as Appliance['priority'])}
                         >
@@ -582,6 +629,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                         />
                         <InputField
                             label="Facteur de puissance cos(φ)"
+                            hint={TERMS.power_factor}
                             type="number"
                             step="0.01"
                             required
@@ -590,7 +638,8 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                             error={form.errors.power_factor}
                         />
                         <InputField
-                            label="Facteur démarrage (k_start)"
+                            label="Facteur de démarrage (k démarrage)"
+                            hint={TERMS.startup_factor}
                             type="number"
                             step="0.1"
                             required
@@ -600,6 +649,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                         />
                         <InputField
                             label="Facteur d'utilisation (ku)"
+                            hint={TERMS.utilization_factor}
                             type="number"
                             step="0.05"
                             required
@@ -609,6 +659,7 @@ export default function EnergyShow({ project, building, appliances, currentRun, 
                         />
                         <InputField
                             label="Coefficient de simultanéité (ks)"
+                            hint={TERMS.simultaneity_factor}
                             type="number"
                             step="0.05"
                             required

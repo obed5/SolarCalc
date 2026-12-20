@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ExternalLink, FileText, Package, Pencil, Plus, Search, Trash2 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { PdfActions } from '@/components/ui/PdfActions';
+import { TERMS } from '@/lib/glossary';
 import {
     Badge,
     Button,
@@ -17,6 +19,26 @@ import {
 import type { EquipmentItem, Paginated, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 import { EQUIPMENT_SPEC_LABELS, formatMoney, formatNumber } from '@/lib/format';
+
+/** Caractéristiques indispensables aux calculs (mêmes listes que EquipmentRequest). */
+const REQUIRED_SPECS: Partial<Record<EquipmentItem['category'], string[]>> = {
+    pv_panel: ['power_wp', 'voc_v', 'vmpp_v', 'isc_a', 'impp_a'],
+    battery: ['chemistry', 'nominal_voltage_v', 'capacity_ah', 'energy_kwh', 'max_dod_pct', 'efficiency_pct'],
+    inverter: [
+        'rated_power_w',
+        'surge_power_w',
+        'phase_type',
+        'inverter_type',
+        'max_pv_power_w',
+        'max_dc_voltage_v',
+        'mppt_min_v',
+        'mppt_max_v',
+        'mppt_max_current_a',
+        'mppt_max_isc_a',
+        'mppt_trackers',
+    ],
+    mppt_controller: ['max_dc_voltage_v', 'max_charge_current_a'],
+};
 
 interface CatalogProps {
     items: Paginated<EquipmentItem>;
@@ -90,7 +112,10 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
 
     const openEdit = (item: EquipmentItem) => {
         setEditing(item);
-        const flatSpecs: Record<string, string | number> = {};
+        // Les caractéristiques exigées par les moteurs mais absentes de la fiche apparaissent vides, à compléter.
+        const flatSpecs: Record<string, string | number> = Object.fromEntries(
+            (REQUIRED_SPECS[item.category] ?? []).map((k) => [k, '']),
+        );
         for (const [k, v] of Object.entries(item.specs_json ?? {})) {
             flatSpecs[k] = typeof v === 'number' || typeof v === 'string' ? v : String(v ?? '');
         }
@@ -316,14 +341,9 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                                                     </a>
                                                 )}
                                                 {item.datasheet_file_path && (
-                                                    <a
-                                                        href={routeUrl('catalog.datasheet', item.id)}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                                                    >
-                                                        <FileText className="h-3 w-3" aria-hidden="true" /> PDF joint
-                                                    </a>
+                                                    <div className="mt-1">
+                                                        <PdfActions url={routeUrl('catalog.datasheet', item.id)} label="PDF joint" />
+                                                    </div>
                                                 )}
                                             </div>
                                         </td>
@@ -332,7 +352,7 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                                             <div className="text-xs font-normal text-muted">/{item.unit_label}</div>
                                         </td>
                                         <td className="px-5 py-3.5 text-right">
-                                            {hasPermission(perms, 'catalog.manage') && item.organization_id !== null && (
+                                            {item.can_manage && (
                                                 <div className="inline-flex items-center gap-1">
                                                     <Button
                                                         variant="ghost"
@@ -470,6 +490,7 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                                 <InputField
                                     key={key}
                                     label={EQUIPMENT_SPEC_LABELS[key] ?? key}
+                                    hint={TERMS[key]}
                                     value={String(val ?? '')}
                                     onChange={(e) => updateSpec(key, e.target.value)}
                                     error={(form.errors as Record<string, string>)[`specs_json.${key}`]}

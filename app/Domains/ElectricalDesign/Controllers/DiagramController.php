@@ -184,7 +184,8 @@ class DiagramController extends Controller
 
         return response($pdfBytes, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            // ?mode=inline : affichage dans le navigateur (voir / imprimer) ; sinon téléchargement.
+            'Content-Disposition' => ($request->query('mode') === 'inline' ? 'inline' : 'attachment').'; filename="'.$filename.'"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

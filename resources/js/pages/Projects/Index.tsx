@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Building2, FolderKanban, MapPin, Plus, Search, Sun } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { normProfileDescription } from '@/lib/glossary';
 import {
     Badge,
     Button,
@@ -262,6 +263,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                             </SelectField>
                             <SelectField
                                 label="Profil normatif IEC"
+                                hint={normProfileDescription(normProfiles.find((n) => String(n.id) === String(form.data.norm_profile_id)))}
                                 value={form.data.norm_profile_id}
                                 onChange={(e) => form.setData('norm_profile_id', e.target.value)}
                                 error={form.errors.norm_profile_id}

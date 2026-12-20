@@ -13,7 +13,7 @@ import { createRoot } from 'react-dom/client';
 import type { ComponentType } from 'react';
 import { NavigationPreloader } from '@/components/ui/Preloader';
 
-const appName = import.meta.env.VITE_APP_NAME || 'SolarCalc';
+const appName = import.meta.env.VITE_APP_NAME || 'Jawen Services';
 const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
 
 function dismissBootPreloader(): void {

@@ -35,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Project::class, ProjectPolicy::class);
         Gate::policy(Building::class, BuildingPolicy::class);
         Gate::policy(EquipmentItem::class, EquipmentPolicy::class);
+        Gate::policy(\App\Domains\EnergyConsumption\Models\ApplianceTemplate::class, \App\Domains\EnergyConsumption\Policies\ApplianceTemplatePolicy::class);
         Gate::policy(Diagram::class, DiagramPolicy::class);
         Gate::policy(Quotation::class, QuotationPolicy::class);
         Gate::policy(\App\Domains\Invoicing\Models\Invoice::class, \App\Domains\Invoicing\Policies\InvoicePolicy::class);

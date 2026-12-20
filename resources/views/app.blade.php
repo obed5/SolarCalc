@@ -23,7 +23,7 @@
     </script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title inertia>{{ config('app.name', 'SolarCalc') }}</title>
+    <title inertia>{{ config('app.name', 'Jawen Services') }}</title>
     <style>
         #solarcalc-boot-preloader {
             position: fixed;
@@ -131,7 +131,7 @@
     @inertiaHead
 </head>
 <body class="h-full font-body text-text selection:bg-accent-soft selection:text-text">
-    <div id="solarcalc-boot-preloader" role="status" aria-live="polite" aria-label="Chargement de SolarCalc">
+    <div id="solarcalc-boot-preloader" role="status" aria-live="polite" aria-label="Chargement de {{ config('app.name') }}">
         <div class="sc-card">
             <svg width="58" height="58" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="margin:0 auto;display:block;">
                 <circle cx="32" cy="32" r="28" stroke="#8C8471" stroke-width="1.25" stroke-dasharray="3 3" />
@@ -148,7 +148,7 @@
                 <line x1="2" y1="32" x2="6" y2="32" stroke="#0B2E59" stroke-width="1.4" />
                 <line x1="58" y1="32" x2="62" y2="32" stroke="#0B2E59" stroke-width="1.4" />
             </svg>
-            <div class="sc-title">{{ config('app.name', 'SolarCalc') }}</div>
+            <div class="sc-title">{{ config('app.name', 'Jawen Services') }}</div>
             <div class="sc-sub">Ingénierie PV &amp; Électrotechnique</div>
             <div class="sc-bar"><div class="sc-bar-fill"></div></div>
         </div>

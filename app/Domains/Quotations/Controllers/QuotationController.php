@@ -195,7 +195,7 @@ class QuotationController extends Controller
 
         return response($xml, 200, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="SolarCalc_'.$safeRef.'.xls"',
+            'Content-Disposition' => 'attachment; filename="'.preg_replace('/[^A-Za-z0-9]+/', '_', (string) config('app.name')).'_'.$safeRef.'.xls"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

@@ -11,6 +11,7 @@ import {
     Users,
 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
+import { normProfileDescription } from '@/lib/glossary';
 import {
     AlertBanner,
     Badge,
@@ -218,6 +219,11 @@ export default function AdminIndex({
                             </div>
                             <SelectField
                                 label="Profil normatif par défaut"
+                                hint={
+                                    orgForm.data.default_norm_profile_id
+                                        ? normProfileDescription(normProfiles.find((n) => String(n.id) === String(orgForm.data.default_norm_profile_id)))
+                                        : 'Profil proposé par défaut à la création des projets. Il fixe les normes et les limites de calcul.'
+                                }
                                 disabled={!canManageSettings}
                                 value={orgForm.data.default_norm_profile_id}
                                 onChange={(e) => orgForm.setData('default_norm_profile_id', e.target.value)}

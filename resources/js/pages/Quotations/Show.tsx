@@ -22,6 +22,7 @@ import {
 } from "@/components/domain/FinancialSummary";
 import { ClientProposal } from "@/components/domain/ClientProposal";
 import AppLayout from "@/layouts/AppLayout";
+import { PdfActions } from '@/components/ui/PdfActions';
 import {
     Badge,
     Button,
@@ -268,16 +269,7 @@ export default function QuotationShow({
                             </Button>
                         )
                     )}
-                    <a
-                        href={routeUrl("quotations.export.pdf", quotation.id)}
-                        target="_blank"
-                        rel="noopener"
-                    >
-                        <Button variant="secondary" size="sm">
-                            <Download className="h-3.5 w-3.5" />
-                            PDF client
-                        </Button>
-                    </a>
+                    <PdfActions url={routeUrl("quotations.export.pdf", quotation.id)} label="PDF client" />
                     <a href={routeUrl("quotations.export.excel", quotation.id)}>
                         <Button variant="secondary" size="sm">
                             <Download className="h-3.5 w-3.5" />

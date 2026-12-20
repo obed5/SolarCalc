@@ -209,6 +209,8 @@ export interface EquipmentItem {
     id: number;
     uuid: string;
     organization_id: number | null;
+    /** Calculé côté serveur : l'utilisateur peut modifier / archiver cet article. */
+    can_manage?: boolean;
     category: 'pv_panel' | 'battery' | 'inverter' | 'mppt_controller' | 'cable' | 'protection' | 'accessory';
     manufacturer: string;
     model: string;
@@ -266,4 +268,23 @@ export interface ElectricalCircuit {
     calculated_current_a: number | null;
     calculated_vdrop_pct: number | null;
     calculated_icc_ka: number | null;
+}
+
+/** Appareil type de la bibliothèque (valeurs de départ indicatives, modifiables). */
+export interface ApplianceTemplate {
+    id: number;
+    organization_id?: number | null;
+    name: string;
+    category: string;
+    load_type: 'AC' | 'DC';
+    rated_power_w: number;
+    power_factor: number;
+    startup_factor: number;
+    daily_hours: number;
+    utilization_factor: number;
+    period: 'day' | 'night' | 'all';
+    priority: 'critical' | 'normal' | 'deferrable';
+    notes: string | null;
+    is_active?: boolean;
+    can_manage?: boolean;
 }
