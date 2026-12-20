@@ -96,6 +96,8 @@ export function ClientProposal({
 }) {
     // Devis : regroupement par nature de poste. Facture (sans catégorie) : liste des lignes.
     const grouped = lines.length > 0 && lines.every((l) => !!l.category);
+    // La note sur la main-d'œuvre et le transport n'a de sens que s'ils ne figurent pas déjà parmi les lignes.
+    const servicesListed = lines.some((l) => l.category === 'labor' || l.category === 'transport');
     const groups = lines.reduce<
         Record<string, { count: number; total: number }>
     >((acc, l) => {
@@ -141,7 +143,7 @@ export function ClientProposal({
 
                     <div className="mt-8 border-t-[1.5px] border-rule pt-3">
                         <div className="font-mono text-[11px] tracking-[0.14em] text-text uppercase">
-                            Ce que comprend la proposition
+                            {documentLabel === 'Facture' ? 'Ce que comprend la facture' : 'Ce que comprend la proposition'}
                         </div>
                         {!grouped && (
                             <table className="mt-3 w-full text-sm">
@@ -244,7 +246,7 @@ export function ClientProposal({
                                 </tbody>
                             </table>
                         )}
-                        {grouped && (
+                        {grouped && !servicesListed && (
                             <p className="mt-2 text-xs text-muted">
                                 Les montants par poste n&apos;incluent ni la
                                 main-d&apos;œuvre ni le transport ni la marge,

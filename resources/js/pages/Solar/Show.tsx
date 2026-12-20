@@ -150,13 +150,18 @@ export default function SolarShow({
 
     // Données du schéma et du cartouche : uniquement des sorties de runs existants (aucune valeur inventée).
     const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-    // Le run de compatibilité ne mémorise pas le modèle d'onduleur : on affiche ce qui a été vérifié, sans le deviner.
     const pvIn = (pvRun?.inputs_json ?? {}) as Record<string, unknown>;
     const compIn = (compatibilityRun?.inputs_json ?? {}) as Record<string, unknown>;
     const layout =
         num(compIn.panels_per_string) && num(compIn.strings_per_mppt) && num(compIn.used_mppt_count)
             ? `Chaînes ${String(compIn.panels_per_string)}×${String(compIn.strings_per_mppt)} · ${String(compIn.used_mppt_count)} MPPT`
             : null;
+    // Onduleur réellement testé : référencé par le run de compatibilité (parent_run_ids_json), lu dans le catalogue.
+    const testedInverterId = compatibilityRun?.parent_run_ids_json?.inverter_equipment_id ?? null;
+    const testedInverter = testedInverterId ? (inverters.find((i) => i.id === testedInverterId) ?? null) : null;
+    const invSpecs = (testedInverter?.specs_json ?? {}) as Record<string, unknown>;
+    const invRatedW = num(invSpecs.rated_power_w);
+    const invSurgeW = num(invSpecs.surge_power_w);
     const hourly = Array.isArray(energyOut.hourly_profile_w) ? (energyOut.hourly_profile_w as unknown[]).map((v) => Number(v) || 0) : null;
     const runs = [energyRun, pvRun, batteryRun, chargeControllerRun, compatibilityRun, financialRun].filter(
         (r): r is CalculationRun => Boolean(r),
@@ -188,8 +193,15 @@ export default function SolarShow({
                                     : null,
                                 inverter: compatibilityRun
                                     ? {
-                                          label: compOut.is_compatible ? 'Compatibilité vérifiée' : 'Compatibilité à revoir',
+                                          label: testedInverter
+                                              ? `${testedInverter.manufacturer} ${testedInverter.model.split(" ")[0]}`
+                                              : compOut.is_compatible
+                                                ? 'Compatibilité vérifiée'
+                                                : 'Compatibilité à revoir',
                                           details: [
+                                              ...(invRatedW !== null
+                                                  ? [`${formatNumber(invRatedW, 0)} W${invSurgeW !== null ? ` · crête ${formatNumber(invSurgeW, 0)} W` : ''}`]
+                                                  : []),
                                               ...(layout ? [layout] : []),
                                               ...(num(compOut.dc_ac_ratio) !== null ? [`DC/AC ${formatNumber(num(compOut.dc_ac_ratio)!, 2)}`] : []),
                                           ],
@@ -211,6 +223,14 @@ export default function SolarShow({
                                 installed={num(batOut.installed_usable_kwh)}
                                 required={num(batOut.usable_energy_needed_kwh)}
                                 unit="kWh"
+                            />
+                            <DimensionLine
+                                label="Crête onduleur / pointe de démarrage"
+                                tone="load"
+                                installed={invSurgeW}
+                                required={num(energyOut.peak_startup_power_w)}
+                                unit="W"
+                                decimals={0}
                             />
                             <div>
                                 <div className="mono-label mb-1">Profil de charge 24 h</div>

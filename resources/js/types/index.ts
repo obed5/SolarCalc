@@ -201,6 +201,7 @@ export interface CalculationRun {
     errors_json: EngineIssue[];
     outputs_json: Record<string, unknown>;
     summary_metrics_json?: Record<string, unknown>;
+    parent_run_ids_json?: Record<string, number | null> | null;
     created_at: string;
 }
 
