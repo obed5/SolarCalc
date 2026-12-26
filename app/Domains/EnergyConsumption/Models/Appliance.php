@@ -12,6 +12,7 @@ class Appliance extends Model
 {
     protected $fillable = [
         'building_id',
+        'source_module',
         'name',
         'category',
         'load_type',

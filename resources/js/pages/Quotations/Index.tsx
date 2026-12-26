@@ -15,7 +15,7 @@ import {
     SelectField,
 } from '@/components/ui/Primitives';
 import { QUOTATION_STATUS_META, formatDate, formatMoney, formatNumber } from '@/lib/format';
-import type { Paginated, SharedPageProps } from '@/types';
+import type { Paginated, ProjectActivity, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 
 interface QuotationSummary {
@@ -33,13 +33,20 @@ interface QuotationSummary {
     updated_at: string;
 }
 
+/** Intitulé proposé selon l'activité du projet. */
+const DEFAULT_TITLES: Record<ProjectActivity, string> = {
+    energy: 'Devis Fourniture & Installation Solaire',
+    low_voltage: 'Devis Fourniture & Installation Courants faibles',
+    mixed: 'Devis Fourniture & Installation Solaire et Courants faibles',
+};
+
 export default function QuotationsIndex({
     quotations,
     projects,
     latestRate,
 }: {
     quotations: Paginated<QuotationSummary>;
-    projects: Array<{ id: number; reference: string; name: string }>;
+    projects: Array<{ id: number; reference: string; name: string; activity: ProjectActivity }>;
     latestRate: number;
 }) {
     const { auth } = usePage<SharedPageProps>().props;
@@ -51,7 +58,7 @@ export default function QuotationsIndex({
 
     const form = useForm({
         project_id: projects[0]?.id ? String(projects[0].id) : '',
-        title: 'Devis Fourniture & Installation Solaire',
+        title: DEFAULT_TITLES[projects[0]?.activity ?? 'energy'],
         display_currency: 'USD' as 'USD' | 'CDF',
         exchange_rate_usd_cdf: String(latestRate),
         labor_cost_usd: '1200',
@@ -98,7 +105,7 @@ export default function QuotationsIndex({
                             <EmptyState
                                 icon={FileSpreadsheet}
                                 title="Aucun devis enregistré"
-                                description="Créez un devis multi-devises USD/CDF et pré-remplissez automatiquement la nomenclature depuis vos études solaires et schémas."
+                                description="Créez un devis multi-devises USD/CDF et pré-remplissez automatiquement la nomenclature depuis vos études."
                                 action={
                                     canManage && projects.length > 0 && (
                                         <Button variant="accent" size="sm" onClick={() => setModalOpen(true)}>
@@ -199,7 +206,16 @@ export default function QuotationsIndex({
                         label="Projet"
                         required
                         value={form.data.project_id}
-                        onChange={(e) => form.setData('project_id', e.target.value)}
+                        onChange={(e) => {
+                            const next = projects.find((p) => String(p.id) === e.target.value);
+                            // Un intitulé tapé à la main est conservé.
+                            const isDefault = Object.values(DEFAULT_TITLES).includes(form.data.title);
+                            form.setData({
+                                ...form.data,
+                                project_id: e.target.value,
+                                title: next && isDefault ? DEFAULT_TITLES[next.activity] : form.data.title,
+                            });
+                        }}
                         error={form.errors.project_id}
                     >
                         {projects.map((p) => (
@@ -276,7 +292,7 @@ export default function QuotationsIndex({
                     </div>
                     <CheckboxField
                         label="Pré-remplir la nomenclature (BOM)"
-                        hint="Importe automatiquement les quantités issues des calculs PV / Batteries / Onduleurs du projet."
+                        hint="Importe automatiquement les quantités issues des études du projet (solaire et courants faibles). Un article sans prix reste à 0."
                         checked={form.data.auto_populate_bom}
                         onChange={(e) => form.setData('auto_populate_bom', e.target.checked)}
                     />

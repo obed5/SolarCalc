@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Quotations\Services;
 
 use App\Domains\Buildings\Models\Building;
+use App\Domains\LowVoltage\Services\LowVoltageStudyService;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Models\QuotationItem;
 use App\Domains\SolarSizing\Models\CalculationRun;
@@ -76,7 +77,7 @@ class QuotationConsistencyService
     {
         $runs = CalculationRun::where('building_id', $building->id)
             ->where('is_current', true)
-            ->whereIn('module_type', ['energy_balance', 'pv_sizing', 'battery_sizing', 'compatibility'])
+            ->whereIn('module_type', ['energy_balance', 'pv_sizing', 'battery_sizing', 'compatibility', ...array_keys(LowVoltageStudyService::MATERIAL_MODULES)])
             ->get()
             ->keyBy('module_type');
 
@@ -100,7 +101,7 @@ class QuotationConsistencyService
 
         foreach ($runs as $run) {
             if (in_array($run->status, ['invalid', 'incomplete'], true)) {
-                $checks[] = $this->make(self::WARNING, 'STUDY_NOT_VALID', sprintf('Le calcul « %s » est %s : le devis repose sur une étude non validée.', $run->module_type, $run->status === 'invalid' ? 'invalide' : 'incomplet'), $code);
+                $checks[] = $this->make(self::WARNING, 'STUDY_NOT_VALID', sprintf('Le calcul « %s » est %s : le devis repose sur une étude non validée.', LowVoltageStudyService::MATERIAL_MODULES[$run->module_type] ?? $run->module_type, $run->status === 'invalid' ? 'invalide' : 'incomplet'), $code);
             }
         }
 
@@ -126,13 +127,22 @@ class QuotationConsistencyService
         // --- Stockage --------------------------------------------------------------------
         if ($battery && $building->system_type !== 'on_grid' && isset($battery->outputs_json['gross_energy_required_kwh'])) {
             $requiredKwh = (float) $battery->outputs_json['gross_energy_required_kwh'];
-            $quotedKwh = $byCategory('battery')->sum(function (QuotationItem $it): float {
+            // Les batteries de secours (alarme, accès, incendie) ne font pas partie du stockage solaire.
+            $backup = $runs->only(array_keys(LowVoltageStudyService::MATERIAL_MODULES))
+                ->flatMap(fn (CalculationRun $r) => $r->outputs_json['bom'] ?? [])
+                ->where('key', 'battery')->whereNotNull('equipment_item_id')
+                ->groupBy('equipment_item_id')->map(fn (Collection $rows): float => (float) $rows->sum('quantity'))->all();
+            $quotedKwh = $byCategory('battery')->sum(function (QuotationItem $it) use (&$backup): float {
+                $reserved = min((float) $it->quantity, $backup[$it->equipment_item_id] ?? 0.0);
+                if ($reserved > 0) {
+                    $backup[$it->equipment_item_id] -= $reserved;
+                }
                 $s = $it->equipmentItem->specs_json ?? [];
                 $unitKwh = isset($s['energy_kwh'])
                     ? (float) $s['energy_kwh']
                     : ((float) ($s['nominal_voltage_v'] ?? 0) * (float) ($s['capacity_ah'] ?? 0)) / 1000.0;
 
-                return (float) $it->quantity * $unitKwh;
+                return ((float) $it->quantity - $reserved) * $unitKwh;
             });
             $autonomyDays = (float) ($battery->inputs_json['autonomy_days'] ?? 1);
 
@@ -148,7 +158,8 @@ class QuotationConsistencyService
         }
 
         // --- Onduleur ----------------------------------------------------------------------
-        if ($energy && isset($energy->outputs_json['active_demand_power_w'])) {
+        // Un chantier « courants faibles » seul est alimenté par l'installation existante : pas d'onduleur attendu.
+        if ($energy && isset($energy->outputs_json['active_demand_power_w']) && $quotation->project?->activity !== 'low_voltage') {
             $demandW = (float) $energy->outputs_json['active_demand_power_w'];
             $peakW = (float) ($energy->outputs_json['peak_startup_power_w'] ?? $demandW);
             $inverters = $byCategory('inverter');
@@ -187,6 +198,30 @@ class QuotationConsistencyService
                 if ($ok) {
                     $checks[] = $this->make(self::OK, 'INVERTER_OK', sprintf('Onduleur conforme : %s W nominal, %s W crête pour %s W de demande et %s W de pointe.', $this->n($ratedW), $this->n($surgeW), $this->n($demandW), $this->n($peakW)), $code);
                 }
+            }
+        }
+
+        // --- Matériel : quantités des études --------------------------------------------
+        foreach (LowVoltageStudyService::MATERIAL_MODULES as $module => $label) {
+            $bom = $runs->get($module)?->outputs_json['bom'] ?? [];
+            if ($bom === [] || $runs[$module]->status === 'invalid') {
+                continue;
+            }
+            $needs = collect($bom)->whereNotNull('equipment_item_id')->where('unit', 'pièce')->groupBy('equipment_item_id');
+            $short = [];
+            foreach ($needs as $id => $rows) {
+                $quoted = (float) $items->where('equipment_item_id', $id)->sum('quantity');
+                $needed = (float) $rows->sum('quantity');
+                if ($quoted < $needed) {
+                    $short[] = sprintf('%s (%s sur %s)', $rows->first()['label'], $this->n($quoted), $this->n($needed));
+                }
+            }
+            if ($short !== []) {
+                $checks[] = $this->make(self::WARNING, 'LOW_VOLTAGE_SHORT', "{$label} : quantités inférieures à l'étude — ".implode(', ', $short).'.', $code);
+            } elseif ($needs->isNotEmpty()) {
+                $checks[] = $this->make(self::OK, 'LOW_VOLTAGE_OK', "{$label} : les articles du catalogue correspondent à l'étude.", $code);
+            } else {
+                $checks[] = $this->make(self::INFO, 'LOW_VOLTAGE_UNLINKED', "{$label} : aucun article du catalogue choisi dans l'étude, quantités non vérifiées.", $code);
             }
         }
 

@@ -20,6 +20,9 @@ class Project extends Model
 {
     use SoftDeletes;
 
+    /** Énergie (solaire, électricité), courants faibles (caméras, téléphonie, accès…) ou les deux. */
+    public const ACTIVITIES = ['energy', 'low_voltage', 'mixed'];
+
     protected $fillable = [
         'uuid',
         'organization_id',
@@ -29,6 +32,7 @@ class Project extends Model
         'name',
         'description',
         'status',
+        'activity',
         'visibility',
         'country',
         'city',

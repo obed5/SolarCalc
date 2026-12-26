@@ -47,7 +47,7 @@ class QuotationController extends Controller
 
         return Inertia::render('Quotations/Index', [
             'quotations' => $query->latest('updated_at')->paginate(15)->withQueryString(),
-            'projects' => $projectsQuery->get(['id', 'reference', 'name']),
+            'projects' => $projectsQuery->get(['id', 'reference', 'name', 'activity']),
             'latestRate' => $user->organization_id ? $this->service->latestUsdCdfRate((int) $user->organization_id) : 2850.0,
         ]);
     }

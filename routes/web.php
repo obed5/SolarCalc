@@ -12,6 +12,8 @@ use App\Domains\EnergyConsumption\Controllers\EnergyStudyController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentSpreadsheetController;
 use App\Domains\Invoicing\Controllers\InvoiceController;
+use App\Domains\ElectricalCalculations\Controllers\RoomElectricalController;
+use App\Domains\LowVoltage\Controllers\LowVoltageStudyController;
 use App\Domains\SolarSizing\Controllers\QuickSizingController;
 use App\Domains\Projects\Controllers\ClientController;
 use App\Domains\Projects\Controllers\ProjectController;
@@ -98,6 +100,15 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         Route::put('/{building}/electrical/circuits/{circuit}', [ElectricalStudyController::class, 'updateCircuit'])->name('electrical.circuits.update');
         Route::delete('/{building}/electrical/circuits/{circuit}', [ElectricalStudyController::class, 'destroyCircuit'])->name('electrical.circuits.destroy');
         Route::post('/{building}/electrical/run', [ElectricalStudyController::class, 'run'])->name('electrical.run');
+
+        // Étude électrique pièce par pièce
+        Route::get('/{building}/rooms', [RoomElectricalController::class, 'show'])->name('rooms.show');
+        Route::post('/{building}/rooms/run', [RoomElectricalController::class, 'run'])->name('rooms.run');
+
+        // Courants faibles (vidéosurveillance, contrôle d'accès, alarme, interphone, détection incendie)
+        Route::get('/{building}/low-voltage', [LowVoltageStudyController::class, 'show'])->name('low-voltage.show');
+        Route::post('/{building}/low-voltage/{system}', [LowVoltageStudyController::class, 'run'])->name('low-voltage.run');
+        Route::post('/{building}/low-voltage/{system}/energy', [LowVoltageStudyController::class, 'syncEnergy'])->name('low-voltage.energy');
 
         // Hourly Simulation (24h / 8760h)
         Route::get('/{building}/simulation', [SimulationController::class, 'show'])->name('simulation.show');

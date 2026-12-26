@@ -8,6 +8,7 @@ use App\Domains\Administration\Models\ExchangeRate;
 use App\Domains\Administration\Services\ActivityLogger;
 use App\Domains\ElectricalDesign\Models\Diagram;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
+use App\Domains\LowVoltage\Services\LowVoltageStudyService;
 use App\Domains\Projects\Models\Project;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Models\QuotationItem;
@@ -19,6 +20,7 @@ class QuotationService
 {
     public function __construct(
         private readonly ActivityLogger $activityLogger,
+        private readonly LowVoltageStudyService $lowVoltage,
     ) {}
 
     public function latestUsdCdfRate(int $organizationId): float
@@ -369,6 +371,10 @@ class QuotationService
                         'sort_order' => $sort++,
                     ]);
                 }
+            }
+
+            foreach ($this->lowVoltage->quotationLines($building) as $line) {
+                $quotation->items()->create([...$line, 'sort_order' => $sort++]);
             }
         }
     }

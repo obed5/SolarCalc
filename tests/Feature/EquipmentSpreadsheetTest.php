@@ -124,6 +124,21 @@ class EquipmentSpreadsheetTest extends TestCase
         $this->assertSame([], $analysis['notices']);
     }
 
+    public function test_a_new_item_keeps_the_category_of_its_sheet(): void
+    {
+        $this->actingAs($this->user());
+        $analysis = $this->preview($this->workbook(['Caméras' => [
+            ['N°', 'Fabricant', 'Modèle', 'Référence fiche technique', 'Source des données', 'Puissance consommée max (W)'],
+            ['', 'Test', 'CAM-1', 'DS-1', 'Fiche fabricant', 6],
+        ]]));
+        $this->assertSame(['update' => 0, 'create' => 1, 'error' => 0, 'unchanged' => 0], $analysis['counts']);
+        $this->post('/catalog/import/apply', ['fingerprint' => $analysis['fingerprint']])->assertRedirect('/catalog')->assertSessionHas('success');
+
+        $item = EquipmentItem::where('model', 'CAM-1')->firstOrFail();
+        $this->assertSame('camera', $item->category);
+        $this->assertEquals(6, $item->specs_json['consumption_w']);
+    }
+
     public function test_preview_saves_nothing_then_apply_updates_and_creates(): void
     {
         $item = $this->item();

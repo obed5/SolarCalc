@@ -35,6 +35,8 @@ const ALL_SECTIONS = [
     { id: 'compatibility', label: 'Compatibilité Strings / Onduleur / BMS' },
     { id: 'simulation', label: 'Simulation énergétique horaire' },
     { id: 'electrical', label: 'Notes de calcul électriques IEC' },
+    { id: 'rooms', label: 'Électricité pièce par pièce (circuits, tableau, matériel)' },
+    { id: 'low_voltage', label: 'Courants faibles (caméras, accès, alarme, interphone, incendie)' },
     { id: 'diagrams', label: 'Schémas électriques & Plans' },
     { id: 'quotation', label: 'Nomenclature & Devis USD/CDF' },
     { id: 'warnings', label: 'Formules, Hypothèses, Limites & Avertissements' },

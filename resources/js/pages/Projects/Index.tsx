@@ -19,15 +19,15 @@ import {
     SelectField,
     TextareaField,
 } from '@/components/ui/Primitives';
-import type { NormProfile, Paginated, Project, SharedPageProps } from '@/types';
+import type { NormProfile, Paginated, Project, ProjectActivity, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
-import { formatNumber, PROJECT_STATUS_META } from '@/lib/format';
+import { formatNumber, PROJECT_ACTIVITY_LABELS, PROJECT_STATUS_META } from '@/lib/format';
 
 interface ProjectsIndexProps {
     projects: Paginated<Project>;
     clients: Array<{ id: number; name: string }>;
     normProfiles: NormProfile[];
-    filters: { search: string; status: string; show_archived?: boolean };
+    filters: { search: string; status: string; activity: string; show_archived?: boolean };
 }
 
 const SOLAR_FIELDS = {
@@ -47,6 +47,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
 
     const [search, setSearch] = useState(filters.search);
     const [status, setStatus] = useState(filters.status);
+    const [activity, setActivity] = useState(filters.activity);
     const [showArchived, setShowArchived] = useState(Boolean(filters.show_archived));
     const [modalOpen, setModalOpen] = useState(false);
 
@@ -56,6 +57,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
         name: '',
         description: '',
         status: 'in_study',
+        activity: 'energy' as ProjectActivity,
         visibility: 'organization',
         country: 'RD Congo',
         city: '',
@@ -84,7 +86,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
         e.preventDefault();
         router.get(
             routeUrl('projects.index'),
-            { search, status, show_archived: showArchived ? '1' : '' },
+            { search, status, activity, show_archived: showArchived ? '1' : '' },
             { preserveState: true }
         );
     };
@@ -92,6 +94,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
     const resetFilters = () => {
         setSearch('');
         setStatus('');
+        setActivity('');
         setShowArchived(false);
         router.get(routeUrl('projects.index'));
     };
@@ -140,6 +143,16 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                         <option value="approved">Approuvé</option>
                         <option value="archived">Archivé</option>
                     </select>
+                    <select
+                        aria-label="Filtrer par activité"
+                        value={activity}
+                        onChange={(e) => setActivity(e.target.value)}
+                        className="min-h-[38px] rounded border border-border-strong bg-surface px-3 py-2 text-sm text-text focus:border-primary"
+                    >
+                        <option value="">Toutes les activités</option>
+                        <option value="energy">Énergie</option>
+                        <option value="low_voltage">Courants faibles</option>
+                    </select>
                     <CheckboxField
                         label="Inclure les archives"
                         checked={showArchived}
@@ -149,7 +162,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                         <Button type="submit" variant="secondary">
                             Filtrer
                         </Button>
-                        {(filters.search || filters.status || filters.show_archived) && (
+                        {(filters.search || filters.status || filters.activity || filters.show_archived) && (
                             <Button type="button" variant="ghost" onClick={resetFilters}>
                                 Réinitialiser
                             </Button>
@@ -158,13 +171,13 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                 </form>
             </Card>
 
-            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {projects.data.length === 0 ? (
                     <div className="md:col-span-2 xl:col-span-3">
                         <EmptyState
                             icon={FolderKanban}
                             title="Aucun projet trouvé"
-                            description="Créez un nouveau projet d'ingénierie solaire/électrique ou élargissez vos filtres."
+                            description="Créez un nouveau projet ou élargissez vos filtres."
                             action={
                                 hasPermission(perms, 'projects.create') && (
                                     <Button size="sm" onClick={() => setModalOpen(true)}>
@@ -187,6 +200,11 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                                 {project.reference}
                                             </span>
                                             {project.is_demo && <DemoBadge />}
+                                            {project.activity !== 'energy' && (
+                                                <Badge tone="accent">
+                                                    {project.activity === 'mixed' ? 'Énergie + courants faibles' : 'Courants faibles'}
+                                                </Badge>
+                                            )}
                                             {project.visibility === 'private' && <Badge tone="neutral">Privé</Badge>}
                                         </div>
                                         <Badge tone={st.tone}>{st.label}</Badge>
@@ -202,13 +220,18 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                         <div className="flex items-center gap-1.5">
                                             <Building2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                                             <span className="tabular-nums">
-                                                {formatNumber(project.buildings_count ?? 0, 0)} bâtiment(s) · Norme{' '}
-                                                <strong className="font-mono text-text">
-                                                    {project.norm_profile?.code ?? 'IEC'}
-                                                </strong>
+                                                {formatNumber(project.buildings_count ?? 0, 0)} bâtiment(s)
+                                                {project.activity !== 'low_voltage' && (
+                                                    <>
+                                                        {' '}· Norme{' '}
+                                                        <strong className="font-mono text-text">
+                                                            {project.norm_profile?.code ?? 'IEC'}
+                                                        </strong>
+                                                    </>
+                                                )}
                                             </span>
                                         </div>
-                                        {project.site_hsp_annual !== null && (
+                                        {project.site_hsp_annual !== null && project.activity !== 'low_voltage' && (
                                             <div className="flex items-center gap-1.5">
                                                 <Sun className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                                                 <span className="font-mono text-text tabular-nums">
@@ -245,8 +268,12 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
             <Modal
                 open={modalOpen}
                 onClose={() => setModalOpen(false)}
-                title="Nouveau projet solaire / électrique"
-                subtitle="Si la HSP est renseignée, la source de données d'irradiance est obligatoire."
+                title="Nouveau projet"
+                subtitle={
+                    form.data.activity === 'low_voltage'
+                        ? 'Caméras, contrôle d’accès, alarme, interphone, détection incendie, téléphonie, télédistribution.'
+                        : "Si la HSP est renseignée, la source de données d'irradiance est obligatoire."
+                }
                 maxWidth="max-w-3xl"
             >
                 {clients.length === 0 ? (
@@ -264,6 +291,20 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                     <form onSubmit={submit} className="space-y-4">
                         <div className="grid gap-4 sm:grid-cols-2">
                             <SelectField
+                                label="Activité"
+                                required
+                                value={form.data.activity}
+                                onChange={(e) => form.setData('activity', e.target.value as ProjectActivity)}
+                                error={form.errors.activity}
+                                className="sm:col-span-2"
+                            >
+                                {Object.entries(PROJECT_ACTIVITY_LABELS).map(([k, v]) => (
+                                    <option key={k} value={k}>
+                                        {v}
+                                    </option>
+                                ))}
+                            </SelectField>
+                            <SelectField
                                 label="Client"
                                 required
                                 value={form.data.client_id}
@@ -276,6 +317,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                     </option>
                                 ))}
                             </SelectField>
+                            {form.data.activity !== 'low_voltage' && (
                             <SelectField
                                 label="Profil normatif IEC"
                                 hint={normProfileDescription(normProfiles.find((n) => String(n.id) === String(form.data.norm_profile_id)))}
@@ -289,6 +331,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                     </option>
                                 ))}
                             </SelectField>
+                            )}
                             <InputField
                                 label="Nom du projet"
                                 required
@@ -321,6 +364,8 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                 }}
                                 error={form.errors.city}
                             />
+                            {form.data.activity !== 'low_voltage' && (
+                                <>
                             <InputField
                                 label="Altitude"
                                 unit="m"
@@ -382,8 +427,12 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                 onChange={(e) => form.setData('site_temp_max_c', e.target.value)}
                                 error={form.errors.site_temp_max_c}
                             />
+                                </>
+                            )}
                         </div>
-                        <CitySolarNote form={form.data} fields={SOLAR_FIELDS} basis="annual" onApply={(next) => form.setData(next)} />
+                        {form.data.activity !== 'low_voltage' && (
+                            <CitySolarNote form={form.data} fields={SOLAR_FIELDS} basis="annual" onApply={(next) => form.setData(next)} />
+                        )}
                         <TextareaField
                             label="Description / contexte technique"
                             rows={2}

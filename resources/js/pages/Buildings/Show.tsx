@@ -4,6 +4,8 @@ import {
     Activity,
     BatteryCharging,
     Cable,
+    Camera,
+    Plug,
     Cpu,
     DraftingCompass,
     Pencil,
@@ -60,8 +62,28 @@ export default function BuildingShow({ project, building }: { project: Project; 
         });
     };
 
-    const modules = [
+    const lowVoltageOnly = project.activity === 'low_voltage';
+    const allModules = [
         {
+            key: 'rooms',
+            step: 'Électricité',
+            title: 'Étude pièce par pièce',
+            desc: 'Prises, éclairage et appareils par pièce : circuits, câbles, différentiels, tableau et matériel.',
+            icon: Plug,
+            href: routeUrl('projects.buildings.rooms.show', [project.id, building.id]),
+            tone: 'primary' as const,
+        },
+        {
+            key: 'low_voltage',
+            step: 'Courants faibles',
+            title: 'Caméras, accès, alarme, interphone, incendie',
+            desc: 'Stockage vidéo, enregistreur, PoE, centrales, batteries de secours, câbles et liste du matériel.',
+            icon: Camera,
+            href: routeUrl('projects.buildings.low-voltage.show', [project.id, building.id]),
+            tone: 'accent' as const,
+        },
+        {
+            key: 'energy',
             step: 'Étape 1',
             title: 'Bilan énergétique 24 h',
             desc: 'Appareils, puissances, tension/courant, jours/semaine, profil horaire et répartition par catégorie.',
@@ -110,6 +132,7 @@ export default function BuildingShow({ project, building }: { project: Project; 
             tone: 'primary' as const,
         },
         {
+            key: 'diagrams',
             step: 'Étape 4',
             title: 'Éditeur de schémas & Plans CAO',
             desc: '10 familles de schémas IEC, vérifications électriques, import PDF/DXF et exports SVG/PNG/DXF/PDF.',
@@ -126,11 +149,14 @@ export default function BuildingShow({ project, building }: { project: Project; 
             tone: 'success' as const,
         },
     ];
+    const modules = allModules.filter(({ key }) =>
+        lowVoltageOnly ? key !== undefined : project.activity === 'mixed' || key !== 'low_voltage',
+    );
 
     return (
         <AppLayout
             title={`${building.code} — ${building.name}`}
-            subtitle={`${project.reference} · ${SYSTEM_TYPE_LABELS[building.system_type] ?? building.system_type}`}
+            subtitle={lowVoltageOnly ? project.reference : `${project.reference} · ${SYSTEM_TYPE_LABELS[building.system_type] ?? building.system_type}`}
             actions={
                 <div className="flex flex-wrap items-center gap-2">
                     {hasPermission(perms, 'buildings.update') && (
@@ -171,6 +197,8 @@ export default function BuildingShow({ project, building }: { project: Project; 
                             Régime de neutre <Term earthing={building.earthing_system}>{building.earthing_system}</Term>
                         </div>
                     </div>
+                    {!lowVoltageOnly && (
+                    <>
                     <div>
                         <div className="text-muted">Toiture / Implantation PV</div>
                         <div className="mt-1 font-mono font-semibold text-text tabular-nums">
@@ -184,6 +212,8 @@ export default function BuildingShow({ project, building }: { project: Project; 
                             {formatNumber(building.shading_loss_pct, 1)} %
                         </div>
                     </div>
+                    </>
+                    )}
                 </div>
             </Card>
 
@@ -195,7 +225,7 @@ export default function BuildingShow({ project, building }: { project: Project; 
                             <Card accentTop className="flex h-full flex-col justify-between p-5 transition hover:border-primary">
                                 <div>
                                     <div className="flex items-center justify-between">
-                                        <span className="font-mono text-xs font-semibold text-muted">{m.step}</span>
+                                        <span className="font-mono text-xs font-semibold text-muted">{lowVoltageOnly && m.key !== 'low_voltage' && m.key !== 'rooms' ? 'Complément' : m.step}</span>
                                         <Badge tone={m.tone}>
                                             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                                         </Badge>
@@ -245,10 +275,14 @@ export default function BuildingShow({ project, building }: { project: Project; 
                         <SelectField label="Régime de neutre" hint={earthingDescription(form.data.earthing_system)} value={form.data.earthing_system} onChange={(e) => form.setData('earthing_system', e.target.value as Building['earthing_system'])}>
                             <EarthingOptions />
                         </SelectField>
+                        {!lowVoltageOnly && (
+                            <>
                         <InputField label="Surface toiture" unit="m²" type="number" step="0.1" value={form.data.roof_area_m2} onChange={(e) => form.setData('roof_area_m2', e.target.value)} error={form.errors.roof_area_m2} />
                         <InputField label="Inclinaison" hint={TERMS.roof_tilt_deg} unit="°" type="number" value={form.data.roof_tilt_deg} onChange={(e) => form.setData('roof_tilt_deg', e.target.value)} error={form.errors.roof_tilt_deg} />
                         <InputField label="Azimut" hint={TERMS.roof_azimuth_deg} unit="°" type="number" value={form.data.roof_azimuth_deg} onChange={(e) => form.setData('roof_azimuth_deg', e.target.value)} error={form.errors.roof_azimuth_deg} />
                         <InputField label="Pertes ombrage" hint={TERMS.shading_loss_pct} unit="%" type="number" step="0.5" value={form.data.shading_loss_pct} onChange={(e) => form.setData('shading_loss_pct', e.target.value)} error={form.errors.shading_loss_pct} />
+                            </>
+                        )}
                     </div>
                     <TextareaField label="Notes" rows={2} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} error={form.errors.notes} />
                     <div className="flex justify-end gap-2 border-t border-border pt-4">

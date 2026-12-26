@@ -9,6 +9,7 @@ use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\EquipmentCatalog\Services\EquipmentReadiness;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoicePayment;
+use App\Domains\LowVoltage\Services\LowVoltageStudyService;
 use App\Domains\Projects\Models\Project;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\SolarSizing\Models\CalculationRun;
@@ -179,7 +180,7 @@ class DashboardService
 
     private function addProjects(User $user, callable $add): void
     {
-        $sized = CalculationRun::query()->where('module_type', 'pv_sizing')->where('is_current', true)->select('project_id');
+        $sized = CalculationRun::query()->whereIn('module_type', ['pv_sizing', ...array_keys(LowVoltageStudyService::MATERIAL_MODULES)])->where('is_current', true)->select('project_id');
         $projects = Project::query()->visibleToUser($user)->with('client:id,name')
             ->whereIn('status', ['draft', 'in_study'])
             ->whereNotIn('id', Quotation::query()->select('project_id'))

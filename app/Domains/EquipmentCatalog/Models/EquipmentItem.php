@@ -16,6 +16,13 @@ class EquipmentItem extends Model
 {
     use SoftDeletes;
 
+    /** Catégories du catalogue ; les courants faibles viennent après l'énergie et les fournitures communes. */
+    public const CATEGORIES = [
+        'pv_panel', 'battery', 'inverter', 'mppt_controller', 'cable', 'protection', 'accessory',
+        'camera', 'video_recorder', 'storage_disk', 'network', 'access_control',
+        'intrusion_alarm', 'intercom', 'fire_detection', 'telephony', 'tv_distribution',
+    ];
+
     protected $fillable = [
         'uuid',
         'organization_id',

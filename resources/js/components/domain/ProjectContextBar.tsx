@@ -4,6 +4,8 @@ import {
     Activity,
     Building2,
     Cable,
+    Camera,
+    Plug,
     ChevronRight,
     DraftingCompass,
     FileSpreadsheet,
@@ -11,18 +13,24 @@ import {
     Sun,
     Zap,
 } from "@/components/ui/icons";
-import type { Building, Project } from "@/types";
+import type { Building, Project, ProjectActivity } from "@/types";
 import { routeUrl } from "@/lib/ziggy";
 
 export type BuildingStepKey =
-    "overview" | "energy" | "solar" | "electrical" | "diagrams" | "simulation";
+    "overview" | "rooms" | "low_voltage" | "energy" | "solar" | "electrical" | "diagrams" | "simulation";
+
+/** Étapes utiles à chaque métier ; un projet mixte les montre toutes. */
+const STEPS_BY_ACTIVITY: Partial<Record<ProjectActivity, BuildingStepKey[]>> = {
+    energy: ["overview", "rooms", "energy", "solar", "electrical", "diagrams", "simulation"],
+    low_voltage: ["overview", "rooms", "low_voltage", "energy", "diagrams"],
+};
 
 export function ProjectContextBar({
     project,
     building,
     activeStep,
 }: {
-    project: Pick<Project, "id" | "reference" | "name">;
+    project: Pick<Project, "id" | "reference" | "name" | "activity">;
     building: Pick<Building, "id" | "code" | "name">;
     activeStep: BuildingStepKey;
 }) {
@@ -40,6 +48,24 @@ export function ProjectContextBar({
                 building: building.id,
             }),
             icon: Building2,
+        },
+        {
+            key: "rooms",
+            label: "Pièces",
+            href: routeUrl("projects.buildings.rooms.show", {
+                project: project.id,
+                building: building.id,
+            }),
+            icon: Plug,
+        },
+        {
+            key: "low_voltage",
+            label: "Courants faibles",
+            href: routeUrl("projects.buildings.low-voltage.show", {
+                project: project.id,
+                building: building.id,
+            }),
+            icon: Camera,
         },
         {
             key: "energy",
@@ -87,6 +113,11 @@ export function ProjectContextBar({
             icon: Activity,
         },
     ];
+    const allowed = STEPS_BY_ACTIVITY[project.activity];
+    // L'étape ouverte reste affichée, même hors du métier du projet.
+    const visible = allowed
+        ? steps.filter((s) => allowed.includes(s.key) || s.key === activeStep)
+        : steps;
 
     return (
         <div className="mb-5 border border-border bg-surface">
@@ -140,11 +171,11 @@ export function ProjectContextBar({
             </div>
 
             <div
-                className="sc-scroll-x flex gap-1 overflow-x-auto px-3"
+                className="sc-scroll-x flex gap-1 overflow-x-auto overflow-y-hidden px-3"
                 role="navigation"
                 aria-label="Étapes de l'étude bâtiment"
             >
-                {steps.map((step) => {
+                {visible.map((step) => {
                     const Icon = step.icon;
                     const active = step.key === activeStep;
                     return (
@@ -159,7 +190,7 @@ export function ProjectContextBar({
                             }`}
                         >
                             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{step.label}</span>
+                            <span>{project.activity === "low_voltage" ? step.label.replace(/^\d\. /, "") : step.label}</span>
                         </Link>
                     );
                 })}

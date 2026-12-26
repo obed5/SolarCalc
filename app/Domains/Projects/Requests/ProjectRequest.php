@@ -6,6 +6,7 @@ namespace App\Domains\Projects\Requests;
 
 use App\Domains\Administration\Models\NormProfile;
 use App\Domains\Projects\Models\Client;
+use App\Domains\Projects\Models\Project;
 use App\Domains\Projects\Support\SiteSolar;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -49,6 +50,7 @@ class ProjectRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:3000'],
             'status' => ['required', Rule::in(['draft', 'in_study', 'quoted', 'approved', 'archived'])],
+            'activity' => ['sometimes', 'required', Rule::in(Project::ACTIVITIES)],
             'visibility' => ['nullable', Rule::in(['organization', 'private', 'shared'])],
             'country' => ['required', 'string', 'max:120'],
             'city' => ['nullable', 'string', 'max:120'],

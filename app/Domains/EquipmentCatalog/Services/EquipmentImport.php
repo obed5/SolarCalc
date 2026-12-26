@@ -145,7 +145,7 @@ class EquipmentImport
             $journal = [];
             foreach ($analysis['rows'] as $row) {
                 if ($row['type'] === 'create') {
-                    $item = $this->catalog->create($row['values'] + ['unit_label' => 'pièce'], $user);
+                    $item = $this->catalog->create($row['values'] + ['category' => $row['category'], 'unit_label' => 'pièce'], $user);
                     $journal[] = ['id' => $item->id, 'created' => true];
                 } elseif ($row['type'] === 'update') {
                     $item = EquipmentItem::lockForUpdate()->findOrFail($row['item_id']);

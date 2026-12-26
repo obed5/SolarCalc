@@ -7,10 +7,12 @@ namespace App\Domains\Reports\Services;
 use App\Domains\Administration\Services\ActivityLogger;
 use App\Domains\Buildings\Models\Building;
 use App\Domains\ElectricalDesign\Models\Diagram;
+use App\Domains\LowVoltage\Services\LowVoltageStudyService;
 use App\Domains\Projects\Models\Project;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Reports\Models\Report;
 use App\Domains\SolarSizing\Models\CalculationRun;
+use App\Engine\Electrical\RoomElectricalEngine;
 use App\Engine\Support\EngineVersion;
 use App\Models\User;
 use Dompdf\Dompdf;
@@ -31,7 +33,7 @@ class ReportService
         Project $project,
         User $actor,
         string $reportType = 'full_study',
-        array $sections = ['energy', 'solar', 'compatibility', 'simulation', 'electrical', 'diagrams', 'quotation', 'warnings'],
+        array $sections = ['energy', 'solar', 'compatibility', 'simulation', 'electrical', 'rooms', 'low_voltage', 'diagrams', 'quotation', 'warnings'],
         ?Building $building = null,
         ?Quotation $quotation = null,
     ): Report {
@@ -50,17 +52,18 @@ class ReportService
 
             foreach ($runs as $mod => $run) {
                 $sourceRunIds["{$bld->code}:{$mod}"] = $run->id;
+                $name = LowVoltageStudyService::MATERIAL_MODULES[$mod] ?? $mod;
                 foreach ($run->errors_json as $i) {
-                    $allIssues['errors'][] = "[{$bld->code} / {$mod}] {$i['message']}";
+                    $allIssues['errors'][] = "[{$bld->code} / {$name}] {$i['message']}";
                 }
                 foreach ($run->missing_data_json as $i) {
-                    $allIssues['missing'][] = "[{$bld->code} / {$mod}] {$i['message']}";
+                    $allIssues['missing'][] = "[{$bld->code} / {$name}] {$i['message']}";
                 }
                 foreach ($run->warnings_json as $i) {
-                    $allIssues['warnings'][] = "[{$bld->code} / {$mod}] {$i['message']}";
+                    $allIssues['warnings'][] = "[{$bld->code} / {$name}] {$i['message']}";
                 }
                 foreach ($run->assumptions_json as $i) {
-                    $allIssues['assumptions'][] = "[{$bld->code} / {$mod}] {$i['message']}";
+                    $allIssues['assumptions'][] = "[{$bld->code} / {$name}] {$i['message']}";
                 }
             }
 
@@ -130,10 +133,31 @@ class ReportService
      * @param  \Illuminate\Support\Collection<string, CalculationRun>  $runs
      * @param  array<int, string>  $sections
      */
+    private function renderRoomSection(CalculationRun $run): string
+    {
+        $o = $run->outputs_json;
+        $n = static fn (mixed $v, int $d = 1): string => $v === null ? '—' : str_replace('.', ',', (string) round((float) $v, $d));
+        $circuits = '';
+        foreach ($o['circuits'] as $c) {
+            $cells = [$c['code'], $c['label'], $c['points'], "{$c['breaker_a']} A courbe {$c['breaker_curve']}", $c['section_mm2'] === null ? '—' : $n($c['section_mm2']).' mm²', $n($c['voltage_drop_pct'], 2).' %', "{$c['rcd']} (type {$c['rcd_type']})", $c['phase'], $n($c['cable_m'], 0).' m'];
+            $circuits .= '<tr><td>'.implode('</td><td>', array_map(static fn ($v): string => e((string) $v), $cells)).'</td></tr>';
+        }
+        $material = '';
+        foreach ($o['bom'] as $line) {
+            $material .= '<tr><td>'.e((string) $line['label']).'</td><td>'.e($n($line['quantity'], 0)).'</td><td>'.e((string) $line['unit']).'</td></tr>';
+        }
+        $facts = "{$o['room_count']} pièces · {$o['socket_count']} prises · {$o['light_count']} points lumineux · {$n($o['demand_power_kw'], 2)} kW appelés · Disjoncteur général ".($o['main_breaker_a'] ? "{$o['main_breaker_a']} A" : 'à étudier')." · Coffret {$o['board']['rows']} × {$o['board']['row_modules']} modules";
+
+        return '<h3>'.e(LowVoltageStudyService::MATERIAL_MODULES[$run->module_type])." (v{$run->version_number})</h3><p class='muted'>".e($facts)."</p>
+            <table><tr><th>Code</th><th>Circuit</th><th>Points</th><th>Disjoncteur</th><th>Section</th><th>ΔU</th><th>Différentiel</th><th>Phase</th><th>Câble</th></tr>{$circuits}</table>
+            <table><tr><th>Matériel</th><th>Quantité</th><th>Unité</th></tr>{$material}</table>";
+    }
+
     private function renderBuildingSection(Building $bld, $runs, array $sections): string
     {
         $title = e("{$bld->code} — {$bld->name}");
-        $meta = e("{$bld->usage_type} · {$bld->system_type} · {$bld->phase_type} {$bld->nominal_voltage_v}V/{$bld->frequency_hz}Hz · Neutre {$bld->earthing_system}");
+        $system = $bld->project?->activity === 'low_voltage' ? '' : " · {$bld->system_type}";
+        $meta = e("{$bld->usage_type}{$system} · {$bld->phase_type} {$bld->nominal_voltage_v}V/{$bld->frequency_hz}Hz · Neutre {$bld->earthing_system}");
         $html = "<div class='section'><h2>Bâtiment : {$title}</h2><p class='muted'>{$meta}</p>";
 
         if (in_array('energy', $sections, true) && $runs->has('energy_balance')) {
@@ -187,6 +211,31 @@ class ReportService
             }
             $html .= "<h3>Note de calcul électrique (IEC 60364 / 60909)</h3>
             <table><tr><th>Code</th><th>Circuit</th><th>Ib</th><th>Section</th><th>ΔU%</th><th>Icc</th><th>Protection</th></tr>{$rows}</table>";
+        }
+
+        $rooms = $runs->get(RoomElectricalEngine::MODULE_TYPE);
+        if (in_array('rooms', $sections, true) && ! empty($rooms?->outputs_json['circuits'])) {
+            $html .= $this->renderRoomSection($rooms);
+        }
+
+        if (in_array('low_voltage', $sections, true)) {
+            foreach (LowVoltageStudyService::MODULES as $module => $label) {
+                $o = $runs->get($module)?->outputs_json ?? [];
+                if ($o === []) {
+                    continue;
+                }
+                $facts = array_filter([
+                    isset($o['required_storage_tb']) ? "Stockage nécessaire : {$o['required_storage_tb']} To ({$o['total_bitrate_mbps']} Mbit/s)" : null,
+                    isset($o['battery_ah_per_panel']) ? "Batterie par centrale : {$o['battery_ah_per_panel']} Ah" : null,
+                    ($o['total_power_w'] ?? 0) > 0 ? "Puissance : {$o['total_power_w']} W" : null,
+                ]);
+                $rows = '';
+                foreach ($o['bom'] as $line) {
+                    $rows .= '<tr><td>'.e((string) $line['label']).'</td><td>'.e((string) $line['quantity']).'</td><td>'.e((string) $line['unit']).'</td></tr>';
+                }
+                $html .= '<h3>'.e($label)." (v{$runs[$module]->version_number})</h3><p class='muted'>".e(implode(' · ', $facts))."</p>
+                <table><tr><th>Matériel</th><th>Quantité</th><th>Unité</th></tr>{$rows}</table>";
+            }
         }
 
         if (in_array('diagrams', $sections, true)) {
@@ -318,7 +367,7 @@ class ReportService
   {$buildingsHtml}
   {$quotationHtml}
   {$issuesHtml}
-  <div class="footer">Généré par {$appName} — moteur de calcul v{$engineVer} — Document d'aide à l'ingénierie photovoltaïque et électrique.</div>
+  <div class="footer">Généré par {$appName} — moteur de calcul v{$engineVer} — Document d'aide à l'ingénierie photovoltaïque, électrique et courants faibles.</div>
 </body>
 </html>
 HTML;

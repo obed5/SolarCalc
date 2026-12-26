@@ -56,7 +56,7 @@ class ReportController extends Controller
             'quotation_id' => ['nullable', 'integer', 'exists:quotations,id'],
             'report_type' => ['required', Rule::in(['full_study', 'energy_audit', 'electrical_note', 'quotation_only'])],
             'sections' => ['required', 'array', 'min:1'],
-            'sections.*' => [Rule::in(['energy', 'solar', 'compatibility', 'simulation', 'electrical', 'diagrams', 'quotation', 'warnings'])],
+            'sections.*' => [Rule::in(['energy', 'solar', 'compatibility', 'simulation', 'electrical', 'rooms', 'low_voltage', 'diagrams', 'quotation', 'warnings'])],
         ]);
 
         $project = Project::findOrFail($data['project_id']);

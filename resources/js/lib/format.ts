@@ -1,3 +1,4 @@
+import type { EquipmentItem, ProjectActivity } from '@/types';
 import equipmentSpecLabels from './equipment-spec-labels.json';
 /**
  * Formatage français unifié pour SolarCalc (affichage uniquement : ne modifie jamais les valeurs stockées).
@@ -56,6 +57,62 @@ export function formatDateTime(iso: string | null | undefined): string {
 }
 
 export type SemanticTone = 'neutral' | 'primary' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
+
+export const PROJECT_ACTIVITY_LABELS: Record<ProjectActivity, string> = {
+    energy: 'Énergie (solaire, électricité)',
+    low_voltage: 'Courants faibles (caméras, accès, alarme…)',
+    mixed: 'Énergie + courants faibles',
+};
+
+/** Catégories du catalogue, par métier (EquipmentItem::CATEGORIES). */
+export const EQUIPMENT_CATEGORY_GROUPS: Array<{ label: string; categories: Array<EquipmentItem['category']> }> = [
+    { label: 'Énergie et fournitures communes', categories: ['pv_panel', 'battery', 'inverter', 'mppt_controller', 'cable', 'protection', 'accessory'] },
+    {
+        label: 'Courants faibles',
+        categories: [
+            'camera', 'video_recorder', 'storage_disk', 'network', 'access_control',
+            'intrusion_alarm', 'intercom', 'fire_detection', 'telephony', 'tv_distribution',
+        ],
+    },
+];
+
+export const EQUIPMENT_CATEGORY_LABELS: Record<EquipmentItem['category'], string> = {
+    pv_panel: 'Panneau PV',
+    battery: 'Batterie',
+    inverter: 'Onduleur',
+    mppt_controller: 'Régulateur MPPT / PWM',
+    cable: 'Câble',
+    protection: 'Protection',
+    accessory: 'Accessoire',
+    camera: 'Caméra',
+    video_recorder: 'Enregistreur vidéo',
+    storage_disk: 'Disque dur',
+    network: 'Réseau (switch, routeur…)',
+    access_control: 'Contrôle d’accès',
+    intrusion_alarm: 'Alarme intrusion',
+    intercom: 'Interphonie',
+    fire_detection: 'Détection incendie',
+    telephony: 'Téléphonie',
+    tv_distribution: 'Télédistribution',
+};
+
+/** Modules de calcul, pour l'historique d'un projet. */
+export const MODULE_LABELS: Record<string, string> = {
+    energy_balance: 'Bilan énergétique',
+    pv_sizing: 'Champ solaire',
+    battery_sizing: 'Batteries',
+    charge_controller: 'Régulateur',
+    compatibility: 'Compatibilité onduleur',
+    financial_analysis: 'Rentabilité',
+    electrical_calc: 'Calculs électriques',
+    room_electrical: 'Électricité par pièce',
+    hourly_simulation: 'Simulation horaire',
+    video_surveillance: 'Vidéosurveillance',
+    access_control: 'Contrôle d’accès',
+    intrusion_alarm: 'Alarme intrusion',
+    intercom: 'Interphonie',
+    fire_detection: 'Détection incendie',
+};
 
 export const PROJECT_STATUS_META: Record<string, { label: string; tone: SemanticTone }> = {
     draft: { label: 'Brouillon', tone: 'neutral' },

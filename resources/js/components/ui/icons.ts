@@ -19,6 +19,7 @@ export {
     Building as Building2,
     Plug as Cable,
     Calculator,
+    Camera,
     Checkmark as Check,
     CheckmarkOutline as CheckCircle2,
     ChevronDown,

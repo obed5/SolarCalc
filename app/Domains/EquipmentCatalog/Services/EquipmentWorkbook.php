@@ -36,6 +36,16 @@ class EquipmentWorkbook
         'cable' => 'Câbles',
         'protection' => 'Protections',
         'accessory' => 'Accessoires',
+        'camera' => 'Caméras',
+        'video_recorder' => 'Enregistreurs vidéo',
+        'storage_disk' => 'Disques durs',
+        'network' => 'Réseau',
+        'access_control' => 'Contrôle d’accès',
+        'intrusion_alarm' => 'Alarme intrusion',
+        'intercom' => 'Interphonie',
+        'fire_detection' => 'Détection incendie',
+        'telephony' => 'Téléphonie',
+        'tv_distribution' => 'Télédistribution',
     ];
 
     /** Colonnes communes ; « missing » est donnée pour information et ignorée à l'import. */

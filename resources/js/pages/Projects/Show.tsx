@@ -34,12 +34,14 @@ import {
     SelectField,
     TextareaField,
 } from '@/components/ui/Primitives';
-import type { NormProfile, Project, SharedPageProps } from '@/types';
+import type { NormProfile, Project, ProjectActivity, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 import {
     formatDateTime,
     formatNumber,
+    MODULE_LABELS,
     PHASE_TYPE_LABELS,
+    PROJECT_ACTIVITY_LABELS,
     PROJECT_STATUS_META,
     RUN_STATUS_META,
     SYSTEM_TYPE_LABELS,
@@ -91,6 +93,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
         name: project.name,
         description: project.description ?? '',
         status: project.status,
+        activity: project.activity,
         visibility: project.visibility ?? 'organization',
         country: project.country,
         city: project.city ?? '',
@@ -154,6 +157,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
         });
     };
 
+    const lowVoltageOnly = project.activity === 'low_voltage';
     const isArchived = Boolean(project.archived_at) || project.status === 'archived';
     const st = PROJECT_STATUS_META[project.status] ?? PROJECT_STATUS_META.draft;
     const variants = project.variants ?? [];
@@ -165,6 +169,9 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
             actions={
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={st.tone}>{st.label}</Badge>
+                    {project.activity !== 'energy' && (
+                        <Badge tone="accent">{lowVoltageOnly ? 'Courants faibles' : 'Énergie + courants faibles'}</Badge>
+                    )}
                     {project.is_demo && <DemoBadge />}
                     <a href={routeUrl('projects.export.excel', project.id)}>
                         <Button variant="secondary" size="sm">
@@ -235,6 +242,8 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                     </div>
                 </Card>
 
+                {!lowVoltageOnly && (
+<>
                 <Card className="p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-muted uppercase">
                         <Sun className="h-4 w-4 text-accent" aria-hidden="true" /> Irradiance &amp; Températures
@@ -260,6 +269,8 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                         {project.norm_profile?.edition_version ?? '2024'})
                     </div>
                 </Card>
+</>
+)}
             </div>
 
             {/* Buildings */}
@@ -273,7 +284,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                     <EmptyState
                         icon={Building2}
                         title="Aucun bâtiment dans ce projet"
-                        description="Ajoutez au moins un bâtiment ou une zone technique pour lancer les études énergétiques, solaires et électriques."
+                        description="Ajoutez au moins un bâtiment ou une zone technique pour lancer les études."
                         action={
                             hasPermission(perms, 'buildings.create') && (
                                 <Button size="sm" onClick={() => setBuildingModalOpen(true)}>
@@ -289,7 +300,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                                 <div>
                                     <div className="flex items-center justify-between">
                                         <span className="font-mono text-xs font-bold text-primary">{b.code}</span>
-                                        <Badge tone="info">{SYSTEM_TYPE_LABELS[b.system_type] ?? b.system_type}</Badge>
+                                        {!lowVoltageOnly && <Badge tone="info">{SYSTEM_TYPE_LABELS[b.system_type] ?? b.system_type}</Badge>}
                                     </div>
                                     <h3 className="mt-2 font-heading text-base font-bold text-text">{b.name}</h3>
                                     <div className="mt-2 space-y-1 text-xs text-muted tabular-nums">
@@ -297,10 +308,10 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                                             {PHASE_TYPE_LABELS[b.phase_type] ?? b.phase_type} · {b.nominal_voltage_v} V /{' '}
                                             {b.frequency_hz} Hz · Neutre <Term earthing={b.earthing_system}>{b.earthing_system}</Term>
                                         </div>
-                                        <div>
+                                        {!lowVoltageOnly && <div>
                                             Toiture : {b.roof_area_m2 !== null ? `${formatNumber(b.roof_area_m2, 1)} m²` : '—'} ·
                                             Inclinaison {b.roof_tilt_deg ?? '—'}° · Ombrage {b.shading_loss_pct} %
-                                        </div>
+                                        </div>}
                                     </div>
                                 </div>
                                 <div className="mt-4 border-t border-border pt-3">
@@ -317,7 +328,8 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
             </div>
 
             {/* Variants comparison table */}
-            <Card className="mt-6 overflow-hidden">
+            {!lowVoltageOnly && (
+<Card className="mt-6 overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-tech-grid px-5 py-3.5">
                     <div className="flex items-center gap-2">
                         <GitCompare className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -412,6 +424,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                     </div>
                 )}
             </Card>
+)}
 
             {/* Recent Calculation Runs History */}
             <Card className="mt-6 overflow-hidden">
@@ -447,7 +460,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                                             <td className="px-4 py-2 font-mono font-semibold text-text">
                                                 {r.building?.code ?? '—'}
                                             </td>
-                                            <td className="px-4 py-2 font-medium text-text">{r.module_type}</td>
+                                            <td className="px-4 py-2 font-medium text-text">{MODULE_LABELS[r.module_type] ?? r.module_type}</td>
                                             <td className="px-4 py-2 font-mono">
                                                 v{r.version_number} {r.is_current && <Badge tone="primary">Courante</Badge>}
                                             </td>
@@ -478,12 +491,16 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                             <option value="agricultural">Agricole</option>
                             <option value="other">Autre</option>
                         </SelectField>
-                        <SelectField label="Type de système" hint={describeOption('system_type', bldForm.data.system_type)} value={bldForm.data.system_type} onChange={(e) => bldForm.setData('system_type', e.target.value)}>
+                        {!lowVoltageOnly && (
+<>
+<SelectField label="Type de système" hint={describeOption('system_type', bldForm.data.system_type)} value={bldForm.data.system_type} onChange={(e) => bldForm.setData('system_type', e.target.value)}>
                             <option value="hybrid">Hybride (PV + Batteries + Réseau/GE)</option>
                             <option value="off_grid">Autonome (Off-grid)</option>
                             <option value="on_grid">Raccordé réseau (On-grid)</option>
                             <option value="backup">Secours (Backup)</option>
                         </SelectField>
+</>
+)}
                         <SelectField
                             label="Phase" hint={describeOption('phase_type', bldForm.data.phase_type)}
                             value={bldForm.data.phase_type}
@@ -506,10 +523,14 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                         <SelectField label="Régime de neutre" hint={earthingDescription(bldForm.data.earthing_system)} value={bldForm.data.earthing_system} onChange={(e) => bldForm.setData('earthing_system', e.target.value)}>
                             <EarthingOptions />
                         </SelectField>
-                        <InputField label="Surface toiture dispo." unit="m²" type="number" step="0.1" value={bldForm.data.roof_area_m2} onChange={(e) => bldForm.setData('roof_area_m2', e.target.value)} />
+                        {!lowVoltageOnly && (
+<>
+<InputField label="Surface toiture dispo." unit="m²" type="number" step="0.1" value={bldForm.data.roof_area_m2} onChange={(e) => bldForm.setData('roof_area_m2', e.target.value)} />
                         <InputField label="Inclinaison toiture" hint={TERMS.roof_tilt_deg} unit="°" type="number" value={bldForm.data.roof_tilt_deg} onChange={(e) => bldForm.setData('roof_tilt_deg', e.target.value)} />
                         <InputField label="Azimut" hint={TERMS.roof_azimuth_deg} unit="°" type="number" value={bldForm.data.roof_azimuth_deg} onChange={(e) => bldForm.setData('roof_azimuth_deg', e.target.value)} />
                         <InputField label="Pertes ombrage estimées" hint={TERMS.shading_loss_pct} unit="%" type="number" step="0.5" value={bldForm.data.shading_loss_pct} onChange={(e) => bldForm.setData('shading_loss_pct', e.target.value)} />
+</>
+)}
                     </div>
                     <TextareaField label="Notes" rows={2} value={bldForm.data.notes} onChange={(e) => bldForm.setData('notes', e.target.value)} />
                     <div className="flex justify-end gap-2 border-t border-border pt-4">
@@ -523,6 +544,9 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
             <Modal open={editModalOpen} onClose={() => setEditModalOpen(false)} title="Modifier le projet" maxWidth="max-w-3xl">
                 <form onSubmit={submitEdit} className="space-y-4">
                     <div className="grid gap-4 sm:grid-cols-2">
+                        <SelectField label="Activité" required value={editForm.data.activity} onChange={(e) => editForm.setData('activity', e.target.value as ProjectActivity)} error={editForm.errors.activity} className="sm:col-span-2">
+                            {Object.entries(PROJECT_ACTIVITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        </SelectField>
                         <SelectField label="Client" required value={editForm.data.client_id} onChange={(e) => editForm.setData('client_id', e.target.value)} error={editForm.errors.client_id}>
                             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </SelectField>
@@ -534,23 +558,31 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                             <option value="archived">Archivé</option>
                         </SelectField>
                         <InputField label="Nom du projet" required value={editForm.data.name} onChange={(e) => editForm.setData('name', e.target.value)} error={editForm.errors.name} className="sm:col-span-2" />
-                        <SelectField label="Profil normatif" hint={normProfileDescription(normProfiles.find((n) => String(n.id) === String(editForm.data.norm_profile_id)))} value={editForm.data.norm_profile_id} onChange={(e) => editForm.setData('norm_profile_id', e.target.value)}>
+                        {editForm.data.activity !== 'low_voltage' && (
+<>
+<SelectField label="Profil normatif" hint={normProfileDescription(normProfiles.find((n) => String(n.id) === String(editForm.data.norm_profile_id)))} value={editForm.data.norm_profile_id} onChange={(e) => editForm.setData('norm_profile_id', e.target.value)}>
                             {normProfiles.map((n) => <option key={n.id} value={n.id}>{n.code} — {n.name}</option>)}
                         </SelectField>
+</>
+)}
                         <SelectField label="Visibilité" value={editForm.data.visibility} onChange={(e) => editForm.setData('visibility', e.target.value as 'organization' | 'private' | 'shared')}>
                             <option value="organization">Partagé organisation</option>
                             <option value="private">Privé (usage personnel)</option>
                         </SelectField>
                         <InputField label="Pays" required value={editForm.data.country} onChange={(e) => editForm.setData('country', e.target.value)} error={editForm.errors.country} />
                         <CityField value={editForm.data.city} onChange={(e) => { const city = e.target.value; editForm.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country })); }} error={editForm.errors.city} />
-                        <InputField label="Latitude" type="number" step="0.0001" value={editForm.data.latitude} onChange={(e) => editForm.setData('latitude', e.target.value)} error={editForm.errors.latitude} />
+                        {editForm.data.activity !== 'low_voltage' && (
+<>
+<InputField label="Latitude" type="number" step="0.0001" value={editForm.data.latitude} onChange={(e) => editForm.setData('latitude', e.target.value)} error={editForm.errors.latitude} />
                         <InputField label="Longitude" type="number" step="0.0001" value={editForm.data.longitude} onChange={(e) => editForm.setData('longitude', e.target.value)} error={editForm.errors.longitude} />
                         <InputField label="HSP annuelle" hint={TERMS.hsp} unit="h/j" type="number" step="0.01" value={editForm.data.site_hsp_annual} onChange={(e) => { const hsp = e.target.value; editForm.setData((x) => changeHsp(x, hsp, SOLAR_FIELDS, 'annual')); }} error={editForm.errors.site_hsp_annual} />
                         <InputField label="Source données solaires" value={editForm.data.solar_data_source} onChange={(e) => editForm.setData('solar_data_source', e.target.value)} error={editForm.errors.solar_data_source} />
                         <InputField label="T° min" hint={TERMS.site_temp_min} unit="°C" type="number" step="0.5" value={editForm.data.site_temp_min_c} onChange={(e) => editForm.setData('site_temp_min_c', e.target.value)} error={editForm.errors.site_temp_min_c} />
                         <InputField label="T° max" hint={TERMS.site_temp_max} unit="°C" type="number" step="0.5" value={editForm.data.site_temp_max_c} onChange={(e) => editForm.setData('site_temp_max_c', e.target.value)} error={editForm.errors.site_temp_max_c} />
+</>
+)}
                     </div>
-                    <CitySolarNote form={editForm.data} fields={SOLAR_FIELDS} basis="annual" onApply={(next) => editForm.setData(next)} />
+                    {editForm.data.activity !== 'low_voltage' && <CitySolarNote form={editForm.data} fields={SOLAR_FIELDS} basis="annual" onApply={(next) => editForm.setData(next)} />}
                     <TextareaField label="Description" rows={2} value={editForm.data.description} onChange={(e) => editForm.setData('description', e.target.value)} error={editForm.errors.description} />
                     <div className="flex justify-end gap-2 border-t border-border pt-4">
                         <Button type="button" variant="secondary" onClick={() => setEditModalOpen(false)}>Annuler</Button>

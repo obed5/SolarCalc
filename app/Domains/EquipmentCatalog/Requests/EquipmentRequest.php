@@ -45,9 +45,7 @@ class EquipmentRequest extends FormRequest
     {
 
         $base = [
-            'category' => ['required', Rule::in([
-                'pv_panel', 'battery', 'inverter', 'mppt_controller', 'cable', 'protection', 'accessory',
-            ])],
+            'category' => ['required', Rule::in(EquipmentItem::CATEGORIES)],
             'manufacturer' => ['required', 'string', 'max:120'],
             'model' => ['required', 'string', 'max:160'],
             'sku' => ['nullable', 'string', 'max:100'],
@@ -114,6 +112,16 @@ class EquipmentRequest extends FormRequest
                 'specs_json.battery_voltage_v' => ['nullable', 'numeric', 'gt:0'],
                 'specs_json.efficiency_pct' => ['nullable', 'numeric', 'between:60,99.5'],
             ],
+            // Courants faibles : rien d'obligatoire, l'étude signale elle-même ce qui manque.
+            'camera' => self::optionalNumbers(['resolution_mp', 'consumption_w', 'video_bitrate_mbps', 'lens_mm', 'ir_range_m']),
+            'video_recorder' => self::optionalNumbers(['video_channels', 'max_bandwidth_mbps', 'disk_bays', 'max_disk_tb', 'consumption_w']),
+            'storage_disk' => self::optionalNumbers(['disk_capacity_tb']),
+            'network' => self::optionalNumbers(['ports', 'poe_ports', 'poe_budget_w', 'consumption_w']),
+            'access_control', 'intrusion_alarm', 'intercom', 'fire_detection' => self::optionalNumbers([
+                'supply_voltage_v', 'standby_current_ma', 'alarm_current_ma', 'panel_capacity',
+            ]),
+            'telephony' => self::optionalNumbers(['extensions', 'phone_lines', 'consumption_w']),
+            'tv_distribution' => self::optionalNumbers(['tv_outputs', 'gain_db', 'loss_db', 'consumption_w']),
             default => [],
         };
 
@@ -129,6 +137,15 @@ class EquipmentRequest extends FormRequest
         }
 
         return [...$base, ...$categoryRules];
+    }
+
+    /**
+     * @param  array<int, string>  $keys
+     * @return array<string, array<int, string>>
+     */
+    private static function optionalNumbers(array $keys): array
+    {
+        return array_fill_keys(array_map(fn (string $k): string => "specs_json.{$k}", $keys), ['nullable', 'numeric', 'min:0']);
     }
 
     /** @return array<string, string> */

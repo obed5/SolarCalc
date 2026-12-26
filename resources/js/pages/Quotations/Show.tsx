@@ -412,14 +412,18 @@ export default function QuotationShow({
                                             ? "danger"
                                             : consistency.status === "warning"
                                               ? "warning"
-                                              : "success"
+                                              : consistency.counts.ok > 0
+                                                ? "success"
+                                                : "neutral"
                                     }
                                 >
                                     {consistency.status === "error"
                                         ? `${consistency.counts.error} écart(s) bloquant(s)`
                                         : consistency.status === "warning"
                                           ? `${consistency.counts.warning} point(s) à vérifier`
-                                          : "Devis conforme au dimensionnement"}
+                                          : consistency.counts.ok > 0
+                                            ? "Devis conforme au dimensionnement"
+                                            : "Non vérifiable"}
                                 </Badge>
                             </div>
                             <ul className="space-y-1.5">

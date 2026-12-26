@@ -1,7 +1,7 @@
 # SolarCalc — Spécification Scientifique du Moteur de Calcul (`CALCULATION-ENGINE.md`)
 
 > Date : 2026-12-06  
-> Version moteur cible : **v2.0.3** (`App\Engine\Support\EngineVersion`)
+> Version moteur cible : **v2.1.0** (`App\Engine\Support\EngineVersion`)
 
 ---
 
@@ -74,3 +74,41 @@ Chaque moteur sous `app/Engine/` est **100 % pur PHP** (zéro dépendance Larave
   - Régime TT : $U_c = R_t \cdot I_{\Delta n} \le U_L$ (50 V locaux secs, 25 V locaux humides).
 - **Installations spécialisées** :
   - Éclairage (flux lumineux indicatif $\Phi = \frac{E_{lux} \cdot A}{\eta_{lum} \cdot MF}$ + puissance & circuit), prises de courant (circuits 16 A / 20 A, limites de socles indicatives), circuits spécialisés (moteur/HVAC/chauffe-eau), tableaux électriques (puissance foisonnée & courant d'emploi $I_{TGBT}$), parafoudre SPD (évaluation indicatrice d'exposition $N_g$ / ligne aérienne).
+
+---
+
+## Courants faibles (moteur 2.1.0)
+
+`app/Engine/LowVoltage` : `VideoSurveillanceEngine` (module `video_surveillance`) et `SecuritySystemEngine`
+(modules `access_control`, `intrusion_alarm`, `intercom`, `fire_detection`).
+
+| Grandeur | Formule | Limites |
+|---|---|---|
+| Stockage vidéo | `S = Σ(N · D / 8 · 3600 · h) × jours × (1 + marge)` | Débit constant ; 1 To = 1 000 Go |
+| Caméras par switch | `min(ports, ⌊budget PoE / (P_max / 0,841 × (1 + réserve))⌋)` | Pire cas IEEE 802.3af (12,95 W pour 15,4 W) |
+| Liaison cuivre | `L ≤ 90 m` fixe | ISO/IEC 11801-1 |
+| Batterie par centrale | `C = 1,25 × (I_repos · t_repos + I_action · t_action)` | Batteries 12 V au plomb, température normale |
+| Alimentation | `I = I_action + 0,8 · C_installée / 24` | Tous les appareils en action ensemble |
+
+Une puissance ou un courant absent n'est jamais remplacé par une valeur supposée : les quantités restent
+calculées, la consommation est laissée vide et la donnée manquante est signalée.
+
+**À valider par un professionnel :** implantation de la détection incendie (EN 54-14 ou équivalent),
+déverrouillage des issues de secours, chute de tension vers les serrures et sirènes éloignées, longueur du coaxial.
+
+---
+
+## Électricité par pièce (moteur 2.1.0)
+
+`app/Engine/Electrical/RoomElectricalEngine` (module `room_electrical`) : des pièces et appareils aux circuits, au tableau et au matériel.
+
+| Grandeur | Règle | Limites |
+|---|---|---|
+| Circuits | 8 points lumineux ; 12 prises (20 A, 2,5 mm²) ou 8 (16 A, 1,5 mm²) ; 6 prises en cuisine ; 1 circuit par appareil dédié | Repères du logement NF C 15-100, indicatifs |
+| Section | `Ib ≤ In ≤ Iz · kT · kG` et ΔU sous la limite du profil | Cuivre PVC, méthode B1, charge en bout de circuit |
+| Différentiel | 8 circuits au plus ; `I ≥ Σ In (longue durée) + 0,5 · Σ In (autres)` | 30 mA, type A ou AC selon l'appareil |
+| Puissance appelée | éclairage 100 % + prises (3 600 W max par circuit) × ks + appareils dédiés × ks | ks réglables (20 % et 70 % au départ) |
+| Coffret | modules occupés × (1 + réserve) / modules par rangée | Disposition indicative |
+| Câble | distance au tableau + distance entre points + chutes | Estimation, à mesurer sur place |
+
+**À valider par un professionnel :** pouvoir de coupure, sélectivité, prise de terre, câble d'arrivée et volumes de la salle de bain.

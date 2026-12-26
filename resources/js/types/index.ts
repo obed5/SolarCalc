@@ -126,6 +126,9 @@ export interface ProjectVariant {
     created_at: string;
 }
 
+/** Énergie, courants faibles ou les deux (Project::ACTIVITIES). */
+export type ProjectActivity = 'energy' | 'low_voltage' | 'mixed';
+
 export interface Project {
     id: number;
     uuid: string;
@@ -135,6 +138,7 @@ export interface Project {
     name: string;
     description: string | null;
     status: 'draft' | 'in_study' | 'quoted' | 'approved' | 'archived';
+    activity: ProjectActivity;
     visibility?: 'organization' | 'private' | 'shared';
     archived_at?: string | null;
     duplicated_from_project_id?: number | null;
@@ -212,13 +216,30 @@ export interface EquipmentItem {
     organization_id: number | null;
     /** Calculé côté serveur : l'utilisateur peut modifier / archiver cet article. */
     can_manage?: boolean;
-    /** Calculé côté serveur : données exigées par les calculs ; null pour les câbles, protections et accessoires. */
+    /** Calculé côté serveur : données exigées par les calculs ; null pour les autres catégories. */
     readiness?: {
         status: 'blocked' | 'partial' | 'ready' | 'no_pv_input';
         missing_required: string[];
         missing_advised: string[];
     } | null;
-    category: 'pv_panel' | 'battery' | 'inverter' | 'mppt_controller' | 'cable' | 'protection' | 'accessory';
+    category:
+        | 'pv_panel'
+        | 'battery'
+        | 'inverter'
+        | 'mppt_controller'
+        | 'cable'
+        | 'protection'
+        | 'accessory'
+        | 'camera'
+        | 'video_recorder'
+        | 'storage_disk'
+        | 'network'
+        | 'access_control'
+        | 'intrusion_alarm'
+        | 'intercom'
+        | 'fire_detection'
+        | 'telephony'
+        | 'tv_distribution';
     manufacturer: string;
     model: string;
     sku: string | null;

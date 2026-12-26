@@ -77,6 +77,7 @@ class ProjectService
                 'name' => $source->name.' (Copie)',
                 'description' => $source->description,
                 'status' => 'draft',
+                'activity' => $source->activity,
                 'visibility' => $source->visibility ?? 'organization',
                 'country' => $source->country,
                 'city' => $source->city,
@@ -114,7 +115,7 @@ class ProjectService
 
                 foreach ($bld->appliances as $app) {
                     $newBld->appliances()->create($app->only([
-                        'name', 'category', 'load_type', 'rated_power_w', 'voltage_v', 'nominal_current_a',
+                        'source_module', 'name', 'category', 'load_type', 'rated_power_w', 'voltage_v', 'nominal_current_a',
                         'power_factor', 'startup_factor', 'quantity', 'daily_hours', 'usage_days_per_week',
                         'utilization_factor', 'simultaneity_factor', 'priority', 'hourly_profile_json', 'notes',
                     ]));

@@ -52,6 +52,12 @@ class ProjectController extends Controller
             $query->whereNull('archived_at');
         }
 
+        $activity = (string) $request->input('activity', '');
+        if (in_array($activity, Project::ACTIVITIES, true)) {
+            // Un projet mixte relève des deux métiers.
+            $query->whereIn('activity', array_unique([$activity, 'mixed']));
+        }
+
         $projects = $query->latest('updated_at')->paginate(12)->withQueryString();
 
         $clientsQuery = Client::query()->orderBy('name');
@@ -69,6 +75,7 @@ class ProjectController extends Controller
             'filters' => [
                 'search' => $search,
                 'status' => $status,
+                'activity' => $activity,
                 'show_archived' => $request->boolean('show_archived'),
             ],
         ]);

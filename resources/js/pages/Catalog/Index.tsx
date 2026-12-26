@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/Primitives';
 import type { EquipmentItem, Paginated, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
-import { EQUIPMENT_SPEC_LABELS, formatMoney, formatNumber, type SemanticTone } from '@/lib/format';
+import { EQUIPMENT_CATEGORY_GROUPS, EQUIPMENT_CATEGORY_LABELS, EQUIPMENT_SPEC_LABELS, formatMoney, formatNumber, type SemanticTone } from '@/lib/format';
 
 /** Caractéristiques indispensables aux calculs (mêmes listes que EquipmentRequest). */
 const REQUIRED_SPECS: Partial<Record<EquipmentItem['category'], string[]>> = {
@@ -68,15 +68,34 @@ const specLabel = (key: string, category: EquipmentItem['category']) =>
     EQUIPMENT_SPEC_LABELS[category === 'battery' && key === 'efficiency_pct' ? 'round_trip_efficiency_pct' : key] ?? key;
 const specNames = (keys: string[], category: EquipmentItem['category']) => keys.map((k) => specLabel(k, category)).join(', ');
 
-const categoryLabels: Record<EquipmentItem['category'], string> = {
-    pv_panel: 'Panneau PV',
-    battery: 'Batterie',
-    inverter: 'Onduleur',
-    mppt_controller: 'Régulateur MPPT / PWM',
-    cable: 'Câble',
-    protection: 'Protection',
-    accessory: 'Accessoire',
+const categoryLabels = EQUIPMENT_CATEGORY_LABELS;
+
+/** Champs des courants faibles, proposés vides : à relever sur la fiche du fabricant. */
+const SECURITY_SPECS = ['supply_voltage_v', 'standby_current_ma', 'alarm_current_ma', 'panel_capacity'];
+const LOW_VOLTAGE_SPECS: Partial<Record<EquipmentItem['category'], string[]>> = {
+    camera: ['resolution_mp', 'consumption_w', 'video_bitrate_mbps', 'lens_mm', 'ir_range_m'],
+    video_recorder: ['video_channels', 'max_bandwidth_mbps', 'disk_bays', 'max_disk_tb', 'consumption_w'],
+    storage_disk: ['disk_capacity_tb'],
+    network: ['ports', 'poe_ports', 'poe_budget_w', 'consumption_w'],
+    access_control: SECURITY_SPECS,
+    intrusion_alarm: SECURITY_SPECS,
+    intercom: SECURITY_SPECS,
+    fire_detection: SECURITY_SPECS,
+    telephony: ['extensions', 'phone_lines', 'consumption_w'],
+    tv_distribution: ['tv_outputs', 'gain_db', 'loss_db', 'consumption_w'],
 };
+
+function CategoryOptions() {
+    return EQUIPMENT_CATEGORY_GROUPS.map((g) => (
+        <optgroup key={g.label} label={g.label}>
+            {g.categories.map((c) => (
+                <option key={c} value={c}>
+                    {categoryLabels[c]}
+                </option>
+            ))}
+        </optgroup>
+    ));
+}
 
 export default function CatalogIndex({ items, filters, sheets, canExport }: CatalogProps) {
     const { auth } = usePage<SharedPageProps>().props;
@@ -139,6 +158,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
         const flatSpecs: Record<string, string | number> = Object.fromEntries(
             [
                 ...(REQUIRED_SPECS[item.category] ?? []),
+                ...(LOW_VOLTAGE_SPECS[item.category] ?? []),
                 ...(item.readiness?.missing_required ?? []),
                 ...(item.readiness?.missing_advised ?? []),
             ].map((k) => [k, '']),
@@ -164,7 +184,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
     };
 
     const switchCategory = (cat: EquipmentItem['category']) => {
-        const defaults: Record<EquipmentItem['category'], Record<string, string | number>> = {
+        const defaults: Partial<Record<EquipmentItem['category'], Record<string, string | number>>> = {
             pv_panel: { power_wp: 550, voc_v: 49.8, vmpp_v: 41.9, isc_a: 13.9, impp_a: 13.1, temp_coeff_voc_pct: -0.28, temp_coeff_vmpp_pct: -0.34, noct_c: 45, area_m2: 2.58, weight_kg: 28 },
             battery: { chemistry: 'LFP', nominal_voltage_v: 48, capacity_ah: 100, energy_kwh: 5.12, max_dod_pct: 85, efficiency_pct: 95, max_charge_current_a: 50, max_discharge_current_a: 80 },
             inverter: { rated_power_w: 10000, surge_power_w: 20000, phase_type: 'three_phase', inverter_type: 'hybrid', max_pv_power_w: 13000, max_dc_voltage_v: 800, mppt_min_v: 200, mppt_max_v: 650, mppt_max_current_a: 26, mppt_max_isc_a: 34, mppt_trackers: 2, battery_voltage_v: 48, max_charge_current_a: 200, max_discharge_current_a: 200, efficiency_pct: 97 },
@@ -173,7 +193,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
             protection: { voltage_v: 1000, rating_a: 20, curve: 'C' },
             accessory: { material: 'Aluminium', notes: '' },
         };
-        form.setData({ ...form.data, category: cat, specs_json: defaults[cat] });
+        form.setData({ ...form.data, category: cat, specs_json: defaults[cat] ?? Object.fromEntries((LOW_VOLTAGE_SPECS[cat] ?? []).map((k) => [k, ''])) });
     };
 
     const updateSpec = (key: string, val: string) => {
@@ -249,6 +269,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
             return `${String(s.controller_type ?? 'MPPT')} · ${formatNumber(s.max_dc_voltage_v as number, 0)} Vdc · ${formatNumber(s.max_charge_current_a as number, 0)} A · Bus ${formatNumber(s.battery_voltage_v as number, 0)} V`;
         }
         return Object.entries(s)
+            .filter(([, v]) => v !== null && v !== '')
             .slice(0, 4)
             .map(([k, v]) => `${EQUIPMENT_SPEC_LABELS[k] ?? k}: ${String(v)}`)
             .join(' · ');
@@ -257,7 +278,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
     return (
         <AppLayout
             title="Catalogue équipements"
-            subtitle="Panneaux PV, batteries, onduleurs, régulateurs MPPT/PWM, câbles & protections sourcés"
+            subtitle="Matériel solaire, électrique et courants faibles, avec la source de chaque fiche"
             actions={
                 <div className="flex flex-wrap items-center gap-2">
                     {canExport && (
@@ -317,11 +338,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
                         className="min-h-[38px] rounded border border-border-strong bg-surface px-3 py-2 text-sm text-text focus:border-primary"
                     >
                         <option value="">Toutes catégories</option>
-                        {Object.entries(categoryLabels).map(([k, v]) => (
-                            <option key={k} value={k}>
-                                {v}
-                            </option>
-                        ))}
+                        <CategoryOptions />
                     </select>
                     <div className="flex gap-2">
                         <Button type="submit" variant="secondary">
@@ -509,11 +526,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
                             value={form.data.category}
                             onChange={(e) => switchCategory(e.target.value as EquipmentItem['category'])}
                         >
-                            {Object.entries(categoryLabels).map(([k, v]) => (
-                                <option key={k} value={k}>
-                                    {v}
-                                </option>
-                            ))}
+                            <CategoryOptions />
                         </SelectField>
                         <InputField
                             label="Fabricant"
