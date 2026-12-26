@@ -18,6 +18,8 @@ import {
 } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { CityField, countryOfCity } from '@/components/ui/CityField';
+import { CitySolarNote } from '@/components/domain/CitySolarNote';
+import { changeHsp } from '@/lib/citySolar';
 import { EarthingOptions, Term } from '@/components/ui/Term';
 import { TERMS, earthingDescription, describeOption, normProfileDescription } from '@/lib/glossary';
 import {
@@ -62,6 +64,16 @@ interface ProjectShowProps {
     clients: Array<{ id: number; name: string }>;
     normProfiles: NormProfile[];
 }
+
+const SOLAR_FIELDS = {
+    hsp: 'site_hsp_annual',
+    source: 'solar_data_source',
+    tempMin: 'site_temp_min_c',
+    tempMax: 'site_temp_max_c',
+    latitude: 'latitude',
+    longitude: 'longitude',
+    altitude: 'altitude_m',
+} as const;
 
 export default function ProjectShow({ project, recentRuns = [], clients, normProfiles }: ProjectShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
@@ -531,11 +543,12 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
                         <CityField value={editForm.data.city} onChange={(e) => { const city = e.target.value; editForm.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country })); }} error={editForm.errors.city} />
                         <InputField label="Latitude" type="number" step="0.0001" value={editForm.data.latitude} onChange={(e) => editForm.setData('latitude', e.target.value)} error={editForm.errors.latitude} />
                         <InputField label="Longitude" type="number" step="0.0001" value={editForm.data.longitude} onChange={(e) => editForm.setData('longitude', e.target.value)} error={editForm.errors.longitude} />
-                        <InputField label="HSP annuelle" hint={TERMS.hsp} unit="h/j" type="number" step="0.01" value={editForm.data.site_hsp_annual} onChange={(e) => editForm.setData('site_hsp_annual', e.target.value)} error={editForm.errors.site_hsp_annual} />
+                        <InputField label="HSP annuelle" hint={TERMS.hsp} unit="h/j" type="number" step="0.01" value={editForm.data.site_hsp_annual} onChange={(e) => { const hsp = e.target.value; editForm.setData((x) => changeHsp(x, hsp, SOLAR_FIELDS, 'annual')); }} error={editForm.errors.site_hsp_annual} />
                         <InputField label="Source données solaires" value={editForm.data.solar_data_source} onChange={(e) => editForm.setData('solar_data_source', e.target.value)} error={editForm.errors.solar_data_source} />
                         <InputField label="T° min" hint={TERMS.site_temp_min} unit="°C" type="number" step="0.5" value={editForm.data.site_temp_min_c} onChange={(e) => editForm.setData('site_temp_min_c', e.target.value)} error={editForm.errors.site_temp_min_c} />
                         <InputField label="T° max" hint={TERMS.site_temp_max} unit="°C" type="number" step="0.5" value={editForm.data.site_temp_max_c} onChange={(e) => editForm.setData('site_temp_max_c', e.target.value)} error={editForm.errors.site_temp_max_c} />
                     </div>
+                    <CitySolarNote form={editForm.data} fields={SOLAR_FIELDS} basis="annual" onApply={(next) => editForm.setData(next)} />
                     <TextareaField label="Description" rows={2} value={editForm.data.description} onChange={(e) => editForm.setData('description', e.target.value)} error={editForm.errors.description} />
                     <div className="flex justify-end gap-2 border-t border-border pt-4">
                         <Button type="button" variant="secondary" onClick={() => setEditModalOpen(false)}>Annuler</Button>

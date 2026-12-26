@@ -3,7 +3,9 @@ import { Head, useForm } from '@inertiajs/react';
 import axios, { AxiosError } from 'axios';
 import { ArrowLeft, ArrowRight, BatteryCharging, Check, Cpu, MapPin, Minus, Plug, Plus, Sun, Trash2, Zap } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
-import { CityField, countryOfCity } from '@/components/ui/CityField';
+import { CityField } from '@/components/ui/CityField';
+import { CitySolarNote } from '@/components/domain/CitySolarNote';
+import { changeCity, changeHsp } from '@/lib/citySolar';
 import { TERMS, describeOption } from '@/lib/glossary';
 import { ApplianceLibraryPicker } from '@/components/domain/ApplianceLibraryPicker';
 import type { ApplianceTemplate } from '@/types';
@@ -87,6 +89,13 @@ interface Preview {
 }
 
 const fieldOf = (key: string) => key.split('.')[0];
+
+const SOLAR_FIELDS = {
+    hsp: 'hsp_hours_per_day',
+    source: 'solar_data_source',
+    tempMin: 'site_temp_min_c',
+    tempMax: 'site_temp_max_c',
+} as const;
 
 export default function QuickSizingCreate({
     clients,
@@ -309,13 +318,14 @@ export default function QuickSizingCreate({
                             <option value="industrial">Industriel</option>
                             <option value="other">Autre</option>
                         </SelectField>
-                        <CityField required value={d.city} onChange={(e) => { const city = e.target.value; form.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country })); }} error={err('city')} />
+                        <CityField required value={d.city} onChange={(e) => { const city = e.target.value; form.setData((x) => changeCity(x, city, SOLAR_FIELDS, 'worst_month')); }} error={err('city')} />
                         <InputField label="Pays" required value={d.country} onChange={(e) => form.setData('country', e.target.value)} error={err('country')} />
-                        <InputField label="Ensoleillement (HSP)" unit="h/j" type="number" step="0.01" required value={d.hsp_hours_per_day} onChange={(e) => form.setData('hsp_hours_per_day', e.target.value)} error={err('hsp_hours_per_day')} hint={`${TERMS.hsp} Retenir le mois le plus défavorable (PVGIS, NASA POWER).`} />
+                        <InputField label="Ensoleillement (HSP)" unit="h/j" type="number" step="0.01" required value={d.hsp_hours_per_day} onChange={(e) => { const hsp = e.target.value; form.setData((x) => changeHsp(x, hsp, SOLAR_FIELDS, 'worst_month')); }} error={err('hsp_hours_per_day')} hint={`${TERMS.hsp} Retenir le mois le plus défavorable (PVGIS, NASA POWER).`} />
                         <InputField label="Température minimale du site" hint={TERMS.site_temp_min} unit="°C" type="number" step="0.5" required value={d.site_temp_min_c} onChange={(e) => form.setData('site_temp_min_c', e.target.value)} error={err('site_temp_min_c')} />
                         <InputField label="Température maximale du site" hint={TERMS.site_temp_max} unit="°C" type="number" step="0.5" required value={d.site_temp_max_c} onChange={(e) => form.setData('site_temp_max_c', e.target.value)} error={err('site_temp_max_c')} />
                         <InputField label="Source des données solaires" value={d.solar_data_source} onChange={(e) => form.setData('solar_data_source', e.target.value)} hint="ex. PVGIS 5.2" />
                     </div>
+                    <CitySolarNote form={d} fields={SOLAR_FIELDS} basis="worst_month" onApply={(next) => form.setData(next)} />
                 </Card>
             )}
 

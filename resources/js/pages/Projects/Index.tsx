@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Building2, FolderKanban, MapPin, Plus, Search, Sun } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
-import { CityField, countryOfCity } from '@/components/ui/CityField';
+import { CityField } from '@/components/ui/CityField';
+import { CitySolarNote } from '@/components/domain/CitySolarNote';
+import { changeCity, changeHsp } from '@/lib/citySolar';
 import { normProfileDescription } from '@/lib/glossary';
 import {
     Badge,
@@ -27,6 +29,16 @@ interface ProjectsIndexProps {
     normProfiles: NormProfile[];
     filters: { search: string; status: string; show_archived?: boolean };
 }
+
+const SOLAR_FIELDS = {
+    hsp: 'site_hsp_annual',
+    source: 'solar_data_source',
+    tempMin: 'site_temp_min_c',
+    tempMax: 'site_temp_max_c',
+    latitude: 'latitude',
+    longitude: 'longitude',
+    altitude: 'altitude_m',
+} as const;
 
 export default function ProjectsIndex({ projects, clients, normProfiles, filters }: ProjectsIndexProps) {
     const { auth } = usePage<SharedPageProps>().props;
@@ -303,7 +315,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                 value={form.data.city}
                                 onChange={(e) => {
                                     const city = e.target.value;
-                                    form.setData((x) => ({ ...x, city, country: countryOfCity(city) ?? x.country }));
+                                    form.setData((x) => changeCity(x, city, SOLAR_FIELDS, 'annual'));
                                 }}
                                 error={form.errors.city}
                             />
@@ -337,7 +349,10 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                 type="number"
                                 step="0.01"
                                 value={form.data.site_hsp_annual}
-                                onChange={(e) => form.setData('site_hsp_annual', e.target.value)}
+                                onChange={(e) => {
+                                    const hsp = e.target.value;
+                                    form.setData((x) => changeHsp(x, hsp, SOLAR_FIELDS, 'annual'));
+                                }}
                                 error={form.errors.site_hsp_annual}
                             />
                             <InputField
@@ -366,6 +381,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
                                 error={form.errors.site_temp_max_c}
                             />
                         </div>
+                        <CitySolarNote form={form.data} fields={SOLAR_FIELDS} basis="annual" onApply={(next) => form.setData(next)} />
                         <TextareaField
                             label="Description / contexte technique"
                             rows={2}
