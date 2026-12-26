@@ -28,58 +28,40 @@ class EquipmentController extends Controller
         $this->authorize('viewAny', EquipmentItem::class);
         $user = $request->user();
 
-        $query = EquipmentItem::query();
-        if (! $user->isSuperAdmin()) {
-            $query->visibleToOrganization($user->organization_id);
-        }
-
         // État des fiches sur tout le catalogue visible, avant les filtres d'affichage.
-        $byStatus = (clone $query)->whereIn('category', EquipmentReadiness::categories())
+        $visible = $this->service->visibleTo($user);
+        $byStatus = (clone $visible)->whereIn('category', EquipmentReadiness::categories())
             ->get(['id', 'category', 'specs_json'])
-            ->groupBy(fn (EquipmentItem $item): string => $this->readiness->assess($item)['status']);
-        $withoutPrice = (clone $query)->whereNull('unit_price_usd')->count();
+            ->countBy(fn (EquipmentItem $item): string => $this->readiness->assess($item)['status']);
+        $withoutPrice = (clone $visible)->whereNull('unit_price_usd')->count();
 
-        $sheet = $request->string('sheet')->toString();
-        if (in_array($sheet, EquipmentReadiness::STATUSES, true)) {
-            $query->whereIn('id', $byStatus->get($sheet)?->pluck('id') ?? []);
-        } elseif ($sheet === 'no_price') {
-            $query->whereNull('unit_price_usd');
-        } else {
-            $sheet = '';
-        }
-
-        if ($category = $request->input('category')) {
-            $query->where('category', $category);
-        }
-
-        if ($search = trim((string) $request->input('search', ''))) {
-            $query->where(function ($q) use ($search): void {
-                $q->where('manufacturer', 'like', "%{$search}%")
-                    ->orWhere('model', 'like', "%{$search}%")
-                    ->orWhere('datasheet_reference', 'like', "%{$search}%")
-                    ->orWhere('sku', 'like', "%{$search}%");
-            });
-        }
-
-        $items = $query->orderBy('category')->orderBy('manufacturer')->orderBy('model')
-            ->paginate(16)
-            ->withQueryString();
+        $filters = self::filters($request);
+        $items = $this->service->filtered($user, $filters)->paginate(16)->withQueryString();
         $items->getCollection()->each(fn (EquipmentItem $item) => $item
             ->setAttribute('can_manage', $user->can('update', $item))
             ->setAttribute('readiness', $this->readiness->assess($item)));
 
         return Inertia::render('Catalog/Index', [
             'items' => $items,
-            'filters' => [
-                'category' => $category ?? '',
-                'search' => $search,
-                'sheet' => $sheet,
-            ],
+            'filters' => $filters,
+            'canExport' => $user->can('reports.export'),
             'sheets' => [
-                ...collect(EquipmentReadiness::STATUSES)->mapWithKeys(fn (string $s): array => [$s => $byStatus->get($s)?->count() ?? 0])->all(),
+                ...collect(EquipmentReadiness::STATUSES)->mapWithKeys(fn (string $s): array => [$s => $byStatus->get($s, 0)])->all(),
                 'no_price' => $withoutPrice,
             ],
         ]);
+    }
+
+    /** @return array{category: string, search: string, sheet: string} */
+    public static function filters(Request $request): array
+    {
+        $sheet = $request->string('sheet')->toString();
+
+        return [
+            'category' => $request->string('category')->toString(),
+            'search' => $request->string('search')->trim()->toString(),
+            'sheet' => in_array($sheet, [...EquipmentReadiness::STATUSES, 'no_price'], true) ? $sheet : '',
+        ];
     }
 
     public function store(EquipmentRequest $request): RedirectResponse

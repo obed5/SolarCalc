@@ -12,6 +12,7 @@
         "laravel/fortify": "1.45",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
+        "openspout/openspout": "^4.33",
         "spatie/laravel-permission": "8.5",
         "tightenco/ziggy": "2.7"
     },

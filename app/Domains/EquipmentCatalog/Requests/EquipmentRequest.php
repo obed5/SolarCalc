@@ -27,6 +27,22 @@ class EquipmentRequest extends FormRequest
     public function rules(): array
     {
         $category = (string) $this->input('category');
+        $existing = $this->route('equipment');
+
+        return self::rulesFor(
+            $category,
+            $existing instanceof EquipmentItem && $existing->category === $category ? ($existing->specs_json ?? []) : null,
+        );
+    }
+
+    /**
+     * Règles communes au formulaire et à l'import Excel.
+     *
+     * @param  array<string, mixed>|null  $known  caractéristiques déjà enregistrées ; null pour un nouvel article
+     * @return array<string, mixed>
+     */
+    public static function rulesFor(string $category, ?array $known): array
+    {
 
         $base = [
             'category' => ['required', Rule::in([
@@ -103,9 +119,7 @@ class EquipmentRequest extends FormRequest
 
         // Mise à jour d'un article importé incomplet : une caractéristique que la fiche ne publiait pas
         // peut rester vide (prix, libellé… restent modifiables), mais une valeur connue ne peut pas être effacée.
-        $existing = $this->route('equipment');
-        if ($existing instanceof EquipmentItem && $existing->category === $category) {
-            $known = $existing->specs_json ?? [];
+        if ($known !== null) {
             foreach ($categoryRules as $field => $rules) {
                 $key = substr($field, strlen('specs_json.'));
                 if (! array_key_exists($key, $known) && in_array('required', $rules, true)) {

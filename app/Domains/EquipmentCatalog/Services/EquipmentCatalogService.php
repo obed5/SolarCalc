@@ -7,6 +7,7 @@ namespace App\Domains\EquipmentCatalog\Services;
 use App\Domains\Administration\Services\ActivityLogger;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -14,7 +15,52 @@ class EquipmentCatalogService
 {
     public function __construct(
         private readonly ActivityLogger $activityLogger,
+        private readonly EquipmentReadiness $readiness,
     ) {}
+
+    /** @return Builder<EquipmentItem> */
+    public function visibleTo(User $user): Builder
+    {
+        $query = EquipmentItem::query();
+
+        return $user->isSuperAdmin() ? $query : $query->visibleToOrganization($user->organization_id);
+    }
+
+    /**
+     * Articles visibles, filtrés comme dans la liste du catalogue.
+     *
+     * @param  array{category?: ?string, search?: ?string, sheet?: ?string}  $filters
+     * @return Builder<EquipmentItem>
+     */
+    public function filtered(User $user, array $filters): Builder
+    {
+        $query = $this->visibleTo($user);
+
+        $sheet = $filters['sheet'] ?? '';
+        if (in_array($sheet, EquipmentReadiness::STATUSES, true)) {
+            $query->whereIn('id', (clone $query)->whereIn('category', EquipmentReadiness::categories())
+                ->get(['id', 'category', 'specs_json'])
+                ->filter(fn (EquipmentItem $item): bool => $this->readiness->assess($item)['status'] === $sheet)
+                ->pluck('id'));
+        } elseif ($sheet === 'no_price') {
+            $query->whereNull('unit_price_usd');
+        }
+
+        if ($category = $filters['category'] ?? '') {
+            $query->where('category', $category);
+        }
+
+        if ($search = trim((string) ($filters['search'] ?? ''))) {
+            $query->where(function (Builder $q) use ($search): void {
+                $q->where('manufacturer', 'like', "%{$search}%")
+                    ->orWhere('model', 'like', "%{$search}%")
+                    ->orWhere('datasheet_reference', 'like', "%{$search}%")
+                    ->orWhere('sku', 'like', "%{$search}%");
+            });
+        }
+
+        return $query->orderBy('category')->orderBy('manufacturer')->orderBy('model');
+    }
 
     /** @param array<string, mixed> $data */
     public function create(array $data, User $actor, ?UploadedFile $datasheetFile = null): EquipmentItem
@@ -78,7 +124,7 @@ class EquipmentCatalogService
      * @param  array<string, mixed>  $specs
      * @return array<string, mixed>
      */
-    private function cleanSpecs(array $specs): array
+    public function cleanSpecs(array $specs): array
     {
         $specs = array_filter($specs, static fn ($v) => $v !== null && $v !== '');
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { ExternalLink, FileText, Package, Pencil, Plus, Search, Trash2 } from '@/components/ui/icons';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Download, ExternalLink, FileText, Package, Pencil, Plus, Search, Trash2, Upload } from '@/components/ui/icons';
 import AppLayout from '@/layouts/AppLayout';
 import { PdfActions } from '@/components/ui/PdfActions';
 import { TERMS } from '@/lib/glossary';
@@ -45,6 +45,7 @@ interface CatalogProps {
     items: Paginated<EquipmentItem>;
     filters: { category: string; search: string; sheet: string };
     sheets: Record<SheetFilter, number>;
+    canExport: boolean;
 }
 
 type SheetFilter = NonNullable<EquipmentItem['readiness']>['status'] | 'no_price';
@@ -74,7 +75,7 @@ const categoryLabels: Record<EquipmentItem['category'], string> = {
     accessory: 'Accessoire',
 };
 
-export default function CatalogIndex({ items, filters, sheets }: CatalogProps) {
+export default function CatalogIndex({ items, filters, sheets, canExport }: CatalogProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
 
@@ -255,12 +256,37 @@ export default function CatalogIndex({ items, filters, sheets }: CatalogProps) {
             title="Catalogue équipements"
             subtitle="Panneaux PV, batteries, onduleurs, régulateurs MPPT/PWM, câbles & protections sourcés"
             actions={
-                hasPermission(perms, 'catalog.manage') && (
-                    <Button variant="primary" size="sm" onClick={openCreate}>
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        Ajouter un équipement
-                    </Button>
-                )
+                <div className="flex flex-wrap items-center gap-2">
+                    {canExport && (
+                        <a
+                            href={`${routeUrl('catalog.export')}?${new URLSearchParams(filters).toString()}`}
+                            title={
+                                filters.category || filters.search || filters.sheet
+                                    ? 'Exporte seulement les articles filtrés'
+                                    : 'Exporte tout le catalogue'
+                            }
+                        >
+                            <Button variant="secondary" size="sm" tabIndex={-1}>
+                                <Download className="h-4 w-4" aria-hidden="true" />
+                                Exporter Excel ({items.total})
+                            </Button>
+                        </a>
+                    )}
+                    {hasPermission(perms, 'catalog.manage') && (
+                        <>
+                            <Link href={routeUrl('catalog.import')}>
+                                <Button variant="secondary" size="sm" tabIndex={-1}>
+                                    <Upload className="h-4 w-4" aria-hidden="true" />
+                                    Importer Excel
+                                </Button>
+                            </Link>
+                            <Button variant="primary" size="sm" onClick={openCreate}>
+                                <Plus className="h-4 w-4" aria-hidden="true" />
+                                Ajouter un équipement
+                            </Button>
+                        </>
+                    )}
+                </div>
             }
         >
             <Head title="Catalogue matériel" />

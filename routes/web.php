@@ -10,6 +10,7 @@ use App\Domains\ElectricalDesign\Controllers\DiagramController;
 use App\Domains\EnergyConsumption\Controllers\ApplianceLibraryController;
 use App\Domains\EnergyConsumption\Controllers\EnergyStudyController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentController;
+use App\Domains\EquipmentCatalog\Controllers\EquipmentSpreadsheetController;
 use App\Domains\Invoicing\Controllers\InvoiceController;
 use App\Domains\SolarSizing\Controllers\QuickSizingController;
 use App\Domains\Projects\Controllers\ClientController;
@@ -52,6 +53,15 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
         ->middleware('throttle:exports')
         ->name('projects.export.excel');
 
+    // Catalogue ↔ Excel (avant la ressource)
+    Route::get('/catalog/export', [EquipmentSpreadsheetController::class, 'export'])
+        ->middleware('throttle:exports')
+        ->name('catalog.export');
+    Route::get('/catalog/import', [EquipmentSpreadsheetController::class, 'show'])->name('catalog.import');
+    Route::post('/catalog/import', [EquipmentSpreadsheetController::class, 'upload'])
+        ->middleware('throttle:uploads')
+        ->name('catalog.import.upload');
+    Route::post('/catalog/import/apply', [EquipmentSpreadsheetController::class, 'apply'])->name('catalog.import.apply');
     Route::resource('catalog', EquipmentController::class)
         ->parameters(['catalog' => 'equipment'])
         ->only(['index', 'store', 'update', 'destroy']);
