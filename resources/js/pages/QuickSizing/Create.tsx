@@ -455,7 +455,7 @@ export default function QuickSizingCreate({
 
             {/* ÉTAPE 3 */}
             {step === 3 && (
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                     <Card className="space-y-3 p-5">
                         <h2 className="font-heading text-sm font-bold text-text">Installation</h2>
                         <div className="grid grid-cols-2 gap-3">
@@ -579,10 +579,10 @@ export default function QuickSizingCreate({
                         </AlertBanner>
                     )}
 
-                    <div className="grid gap-6 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                         <Card className="space-y-4 p-5">
                             <h2 className="font-heading text-sm font-bold text-text">Matériel proposé</h2>
-                            <div className="grid gap-2 sm:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                 <SelectField label="Modèle de panneau" value={d.panel_id} disabled={loading} onChange={(e) => swap('panel_id', e.target.value)}>
                                     {panels.map((p) => (
                                         <option key={p.id} value={p.id}>
