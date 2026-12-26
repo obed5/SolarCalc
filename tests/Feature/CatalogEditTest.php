@@ -55,6 +55,8 @@ class CatalogEditTest extends TestCase
     {
         $admin = $this->user(RolePermissions::ROLE_ADMIN);
         $longi = EquipmentItem::where('sku', 'AL-PNS021')->firstOrFail();
+        // Fiche incomplète, comme un article importé dont le revendeur ne publie pas ces valeurs.
+        $longi->update(['specs_json' => array_diff_key($longi->specs_json, array_flip(['voc_v', 'vmpp_v', 'isc_a', 'impp_a']))]);
 
         $this->actingAs($admin)->get('/catalog?search=PNS021')->assertOk()
             ->assertInertia(fn ($page) => $page->where('items.data.0.can_manage', true));

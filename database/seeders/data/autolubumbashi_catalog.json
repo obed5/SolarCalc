@@ -17,7 +17,7 @@
       "unit_label": "panneau",
       "datasheet_url": "https://autolubumbashi.com/product/panneau-solaire-585w-half-cut-2279x1134x35mm-longi/",
       "datasheet_reference": "LONGi LR5-72HTH-585M — fiche produit Auto Lubumbashi (SKU PNS021)",
-      "notes": "La fiche du revendeur ne donne ni Voc, Vmpp, Isc, Impp ni coefficients de température : à compléter depuis la fiche LONGi officielle avant usage dans les calculs.",
+      "notes": "Voc, Vmpp, Isc, Impp, coefficient Voc et fusible max : fiche constructeur LONGi LR5-72HTH-565~585M (2024-01), https://krannich-solar.com/fileadmin/user_upload/JP/Datasheets/Module/Longi/240530_LR_5_72_HTH_565_585_M_Explorer_newspec_20240116cplite_cf0147fede.pdf. Les autres valeurs viennent de la fiche du revendeur.",
       "specs": {
         "power_wp": 585,
         "efficiency_pct": 22.6,
@@ -29,7 +29,13 @@
         "power_tolerance": "0…+3 %",
         "snow_load_pa": 5400,
         "wind_load_pa": 2400,
-        "warranty": "15 ans produit / 25 ans performance"
+        "warranty": "15 ans produit / 25 ans performance",
+        "voc_v": 52.36,
+        "vmpp_v": 44.21,
+        "isc_a": 14.27,
+        "impp_a": 13.24,
+        "temp_coeff_voc_pct": -0.23,
+        "max_series_fuse_a": 25
       }
     },
     {
@@ -156,20 +162,24 @@
       "unit_label": "unité",
       "datasheet_url": "https://autolubumbashi.com/product/felicitysolar-fl-ivem5048-5kva-5000w-hybrid-solar-inverter/",
       "datasheet_reference": "FelicitySolar FL-IVEM5048 — fiche produit Auto Lubumbashi (SKU INV007F)",
-      "notes": "Rendement publié « > 95 % ». Manquent : puissance de surcharge, courant max et Isc par MPPT, nombre de trackers.",
+      "notes": "Rendement publié par le revendeur « > 95 % ». Tension PV max, courant PV max et pointe (2 × la puissance nominale pendant 5 s) : manuel constructeur Felicity IVEM3024/IVEM5048, https://doc.felicitysolar.com (le revendeur indique 450 V). Nombre de MPPT : fiche sun.store, https://sun.store/en/product/felicity-ivem5048-45982. Isc max par MPPT non publié.",
       "specs": {
         "rated_power_w": 5000,
         "phase_type": "single_phase",
         "inverter_type": "hybrid",
         "max_pv_power_w": 6000,
-        "max_dc_voltage_v": 450,
+        "max_dc_voltage_v": 500,
         "mppt_min_v": 120,
         "mppt_max_v": 450,
         "battery_voltage_v": 48,
         "max_charge_current_a": 100,
         "efficiency_min_pct": 95,
         "ac_output_voltage": "230 V",
-        "waveform": "sinus pur"
+        "waveform": "sinus pur",
+        "mppt_trackers": 1,
+        "mppt_max_current_a": 20,
+        "surge_power_w": 10000,
+        "surge_duration_s": 5
       }
     },
     {
@@ -347,7 +357,7 @@
       "unit_label": "module",
       "datasheet_url": "https://autolubumbashi.com/product/aokly-lithium-battery-51-2v-200ah-wall-mountable/",
       "datasheet_reference": "AOKLY Batterie — fiche produit Auto Lubumbashi (SKU BAT232L)",
-      "notes": "Durée de vie publiée : > 6000 cycles à 80 % de DoD (ce n’est pas la DoD maximale). Manquent : DoD max, rendement, courants max.",
+      "notes": "Courants : fiche constructeur AOKLY ALFP-48200, https://www.aokly-battery.com/wp-content/uploads/2025/05/ALFP-4820051.2V200AH%E5%AE%B6%E5%82%A8%E7%89%886000cycle.pdf. Décharge retenue : courant recommandé (100 A) ; DoD retenue : 80 %, base des 6000 cycles annoncés. Cette fiche montre un modèle en rack : vérifier la référence sur l’étiquette.",
       "specs": {
         "chemistry": "LFP",
         "nominal_voltage_v": 51.2,
@@ -355,7 +365,10 @@
         "energy_kwh": 10.24,
         "cycle_life": 6000,
         "cycle_life_dod_pct": 80,
-        "bms": "BMS intégré"
+        "bms": "BMS intégré",
+        "max_dod_pct": 80,
+        "max_charge_current_a": 100,
+        "max_discharge_current_a": 100
       }
     },
     {
@@ -369,7 +382,7 @@
       "unit_label": "module",
       "datasheet_url": "https://autolubumbashi.com/product/aokly-lithium-battery-51-2v-100ah-wall-mountable/",
       "datasheet_reference": "AOKLY Batterie — fiche produit Auto Lubumbashi (SKU BAT230L)",
-      "notes": "Durée de vie publiée : > 6000 cycles à 80 % de DoD (ce n’est pas la DoD maximale). Manquent : DoD max, rendement, courants max.",
+      "notes": "Courants : fiche constructeur AOKLY ALFP-48100, https://www.aokly-battery.com/wp-content/uploads/2025/05/ALFP-4810051.2V100AH%E5%AE%B6%E5%82%A8%E7%89%886000cycle.pdf. Décharge retenue : courant recommandé (50 A) ; DoD retenue : 80 %, base des 6000 cycles annoncés. Cette fiche montre un modèle en rack : vérifier la référence sur l’étiquette.",
       "specs": {
         "chemistry": "LFP",
         "nominal_voltage_v": 51.2,
@@ -377,7 +390,10 @@
         "energy_kwh": 5.12,
         "cycle_life": 6000,
         "cycle_life_dod_pct": 80,
-        "bms": "BMS intégré"
+        "bms": "BMS intégré",
+        "max_dod_pct": 80,
+        "max_charge_current_a": 100,
+        "max_discharge_current_a": 50
       }
     },
     {

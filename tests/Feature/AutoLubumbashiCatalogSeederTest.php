@@ -32,10 +32,16 @@ class AutoLubumbashiCatalogSeederTest extends TestCase
         $this->assertSame(35000, $deye->specs_json['rated_power_w']);
         $this->assertSame(2, $deye->specs_json['mppt_trackers']);
 
-        // Aucune valeur inventée : la fiche LONGi ne publie pas la Voc, elle reste absente.
+        // Valeurs complétées depuis les fiches constructeur, avec leur source dans la description.
         $longi = EquipmentItem::where('sku', 'AL-PNS021')->firstOrFail();
         $this->assertSame(585, $longi->specs_json['power_wp']);
-        $this->assertArrayNotHasKey('voc_v', $longi->specs_json);
+        $this->assertSame(52.36, $longi->specs_json['voc_v']);
+        $this->assertStringContainsString('fiche constructeur LONGi', $longi->description);
+
+        // Aucune valeur inventée : l'Isc max par MPPT n'est pas publié, il reste absent.
+        $inverter = EquipmentItem::where('sku', 'AL-INV007F')->firstOrFail();
+        $this->assertSame(20, $inverter->specs_json['mppt_max_current_a']);
+        $this->assertArrayNotHasKey('mppt_max_isc_a', $inverter->specs_json);
 
         // Câbles vendus au rouleau : l'unité le dit.
         $this->assertSame('rouleau 100 m', EquipmentItem::where('sku', 'AL-CBE310')->value('unit_label'));

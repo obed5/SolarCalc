@@ -17,7 +17,8 @@ use RuntimeException;
  * - Données figées dans database/seeders/data/autolubumbashi_catalog.json (aucun appel réseau au déploiement).
  * - Articles globaux (organization_id = null), is_demo = false, verified_at = null : les caractéristiques
  *   viennent de la fiche du revendeur, pas d'une fiche constructeur vérifiée.
- * - Seules les valeurs écrites sur la fiche produit sont reprises ; les autres restent vides
+ * - Seules les valeurs publiées sont reprises : fiche du revendeur, complétée pour quelques articles par la
+ *   fiche constructeur (source citée dans la description) ; les autres restent vides
  *   (« Aucune caractéristique d'équipement inventée »).
  * - Relance sans risque : crée les articles absents et ne fait que COMPLÉTER les champs vides des articles
  *   existants. Un prix, une caractéristique ou un statut modifié par un administrateur n'est jamais écrasé.
