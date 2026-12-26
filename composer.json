@@ -9,7 +9,7 @@
         "php": "^8.3",
         "dompdf/dompdf": "3.1.6",
         "inertiajs/inertia-laravel": "3.8",
-        "laravel/fortify": "1.44",
+        "laravel/fortify": "1.45",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",
         "spatie/laravel-permission": "8.5",
