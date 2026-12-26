@@ -235,6 +235,29 @@ class QuickSizingTest extends TestCase
         $this->assertEqualsWithDelta(5.12, $day->inputs_json['hsp_hours_per_day'], 0.0001);
     }
 
+    public function test_battery_efficiency_of_the_datasheet_drives_the_storage_need(): void
+    {
+        $user = $this->user(RolePermissions::ROLE_ENGINEER);
+        $battery = EquipmentItem::where('category', 'battery')->where('specs_json->nominal_voltage_v', 48)->firstOrFail();
+        $required = function (?float $efficiency, string $key = 'efficiency_pct') use ($user, $battery): array {
+            $specs = array_diff_key($battery->specs_json, ['efficiency_pct' => 1, 'round_trip_efficiency_pct' => 1]);
+            $battery->update(['specs_json' => $efficiency === null ? $specs : [...$specs, $key => $efficiency]]);
+
+            return $this->actingAs($user)->postJson('/quick-sizing/preview', ['battery_id' => $battery->id] + $this->payload())->assertOk()->json();
+        };
+
+        $at95 = $required(95);
+        $at80 = $required(80);
+        $this->assertEqualsWithDelta($at95['battery']['required_kwh'] * 95 / 80, $at80['battery']['required_kwh'], 0.01);
+        $this->assertEqualsWithDelta($at80['battery']['required_kwh'], $required(80, 'round_trip_efficiency_pct')['battery']['required_kwh'], 0.001);
+        $this->assertStringNotContainsString('Rendement non indiqué', implode(' ', $at80['notes']));
+
+        // Fiche muette : 95 % supposé, et signalé.
+        $unknown = $required(null);
+        $this->assertEqualsWithDelta($at95['battery']['required_kwh'], $unknown['battery']['required_kwh'], 0.001);
+        $this->assertStringContainsString('Rendement non indiqué sur la fiche de la batterie : 95 % supposé', implode(' ', $unknown['notes']));
+    }
+
     public function test_hand_typed_sunshine_drops_monthly_values_of_the_city(): void
     {
         $user = $this->user(RolePermissions::ROLE_ENGINEER);

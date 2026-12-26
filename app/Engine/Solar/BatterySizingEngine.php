@@ -83,6 +83,12 @@ final class BatterySizingEngine
         $grossEnergyRequiredWh = $usableEnergyNeededWh / ($dod * $etaBat * $etaInv * $input->temperatureDeratingFactor);
         $requiredCapacityAh = $grossEnergyRequiredWh / $input->busVoltageV;
 
+        if ($input->roundTripEfficiencyAssumed) {
+            $issues->addAssumption('BATTERY_EFFICIENCY_ASSUMED', sprintf(
+                'Rendement non indiqué sur la fiche de la batterie : %s %% supposé. À confirmer avec le fabricant.',
+                number_format($input->roundTripEfficiencyPct, 0)
+            ));
+        }
         $issues->addAssumption(
             'BATTERY_EFFICIENCY_CHAIN',
             sprintf('Dimensionnement incluant DoD %.0f%%, rendement batterie %.1f%%, rendement onduleur %.1f%% et facteur température %.2f.', $input->dodPct, $input->roundTripEfficiencyPct, $input->inverterEfficiencyPct, $input->temperatureDeratingFactor)

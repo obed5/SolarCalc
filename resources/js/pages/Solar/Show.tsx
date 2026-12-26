@@ -48,6 +48,15 @@ interface SolarShowProps {
     financialDefaults?: FinancialDefaults;
 }
 
+/** Valeur proposée quand la fiche de la batterie n'indique pas son rendement. */
+const DEFAULT_BATTERY_EFFICIENCY = '94';
+
+/** Rendement aller-retour de la fiche (mêmes clés que EquipmentItem::batteryEfficiencyPct). */
+function batteryEfficiency(battery: EquipmentItem | undefined): string | null {
+    const value = Number(battery?.specs_json?.round_trip_efficiency_pct ?? battery?.specs_json?.efficiency_pct);
+    return value > 0 && value <= 100 ? String(value) : null;
+}
+
 interface FinancialDefaults {
     daily_consumption_wh: number | null;
     annual_pv_production_kwh: number | null;
@@ -100,9 +109,17 @@ export default function SolarShow({
         autonomy_days: '1.5',
         bus_voltage_v: '48',
         dod_pct: '80',
-        round_trip_efficiency_pct: '94',
+        round_trip_efficiency_pct: batteryEfficiency(batteries[0]) ?? DEFAULT_BATTERY_EFFICIENCY,
         autonomy_energy_fraction: '1',
     });
+
+    const sheetEfficiency = batteryEfficiency(batteries.find((b) => String(b.id) === batForm.data.battery_id));
+    /** Propose le rendement de la fiche choisie, sans toucher une valeur saisie à la main. */
+    const changeBattery = (id: string) => {
+        const proposed = sheetEfficiency ?? DEFAULT_BATTERY_EFFICIENCY;
+        const next = batteryEfficiency(batteries.find((b) => String(b.id) === id)) ?? DEFAULT_BATTERY_EFFICIENCY;
+        batForm.setData((x) => ({ ...x, battery_id: id, round_trip_efficiency_pct: x.round_trip_efficiency_pct === proposed ? next : x.round_trip_efficiency_pct }));
+    };
 
     const ctrlForm = useForm({
         controller_type: 'MPPT',
@@ -331,7 +348,7 @@ export default function SolarShow({
                                 }}
                                 className="mt-4 space-y-3"
                             >
-                                <SelectField label="Modèle batterie (optionnel)" value={batForm.data.battery_id} onChange={(e) => batForm.setData('battery_id', e.target.value)} error={batForm.errors.battery_id}>
+                                <SelectField label="Modèle batterie (optionnel)" value={batForm.data.battery_id} onChange={(e) => changeBattery(e.target.value)} error={batForm.errors.battery_id}>
                                     <option value="">Calcul théorique sans modèle</option>
                                     {batteries.map((b) => (
                                         <option key={b.id} value={b.id}>
@@ -345,7 +362,7 @@ export default function SolarShow({
                                         {[12, 24, 48, 96, 192, 384, 400].map((v) => <option key={v} value={v}>{v} V</option>)}
                                     </SelectField>
                                     <InputField label="DoD max" unit="%" type="number" required value={batForm.data.dod_pct} onChange={(e) => batForm.setData('dod_pct', e.target.value)} error={batForm.errors.dod_pct} />
-                                    <InputField label="Rendement A/R" unit="%" type="number" required value={batForm.data.round_trip_efficiency_pct} onChange={(e) => batForm.setData('round_trip_efficiency_pct', e.target.value)} error={batForm.errors.round_trip_efficiency_pct} />
+                                    <InputField label="Rendement A/R" unit="%" type="number" step="0.1" hint={sheetEfficiency ? `Fiche : ${sheetEfficiency.replace('.', ',')} %` : 'Non indiqué sur la fiche : valeur supposée'} required value={batForm.data.round_trip_efficiency_pct} onChange={(e) => batForm.setData('round_trip_efficiency_pct', e.target.value)} error={batForm.errors.round_trip_efficiency_pct} />
                                     <InputField label="Part énergie secourue" type="number" step="0.05" min={0.1} max={1} value={batForm.data.autonomy_energy_fraction} onChange={(e) => batForm.setData('autonomy_energy_fraction', e.target.value)} error={batForm.errors.autonomy_energy_fraction} />
                                 </div>
                                 {canRun && (

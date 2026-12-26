@@ -57,6 +57,17 @@ class EquipmentItem extends Model
         });
     }
 
+    /**
+     * Rendement aller-retour d'une batterie (%), ou null si la fiche ne l'indique pas.
+     * Le formulaire du catalogue l'enregistre sous « efficiency_pct ».
+     */
+    public function batteryEfficiencyPct(): ?float
+    {
+        $value = $this->specs_json['round_trip_efficiency_pct'] ?? $this->specs_json['efficiency_pct'] ?? null;
+
+        return is_numeric($value) && $value > 0 && $value <= 100 ? (float) $value : null;
+    }
+
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);

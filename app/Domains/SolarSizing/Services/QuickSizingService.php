@@ -41,6 +41,9 @@ class QuickSizingService
     /** Pertes PV par défaut, identiques au formulaire de l'étude détaillée. */
     private const PV_LOSSES = ['soiling' => 3.0, 'temperature' => 8.0, 'mismatch' => 2.0, 'dc_cable' => 2.0, 'inverter_eff' => 95.0];
 
+    /** Utilisé seulement si la fiche de la batterie n'indique pas son rendement. */
+    private const DEFAULT_BATTERY_EFFICIENCY_PCT = 95.0;
+
     public function __construct(
         private readonly EnergyBalanceEngine $energyEngine,
         private readonly PvSizingEngine $pvEngine,
@@ -210,12 +213,16 @@ class QuickSizingService
             if ($dod === null) {
                 throw ValidationException::withMessages(['dod_pct' => 'Profondeur de décharge non renseignée sur la fiche batterie : saisissez-la.']);
             }
+            $batteryEfficiency = $battery->batteryEfficiencyPct();
+            if ($batteryEfficiency === null) {
+                $notes[] = sprintf('Rendement non indiqué sur la fiche de la batterie : %d %% supposé.', self::DEFAULT_BATTERY_EFFICIENCY_PCT);
+            }
             $batteryResult = $this->batteryEngine->calculate(new BatterySizingInput(
                 dailyEnergyWh: $dailyWh,
                 autonomyDays: (float) ($data['autonomy_days'] ?? 1.0),
                 busVoltageV: $busV,
                 dodPct: $dod,
-                roundTripEfficiencyPct: (float) ($bs['round_trip_efficiency_pct'] ?? 95.0),
+                roundTripEfficiencyPct: $batteryEfficiency ?? self::DEFAULT_BATTERY_EFFICIENCY_PCT,
                 inverterEfficiencyPct: 94.0,
                 autonomyEnergyFraction: $data['system_type'] === 'hybrid' && isset($eo['night_share_pct'])
                     ? max(0.1, min(1.0, (float) $eo['night_share_pct'] / 100.0))
@@ -227,6 +234,7 @@ class QuickSizingService
                 maxLoadPowerW: $demandW,
                 installedPvPowerWp: isset($ps['power_wp']) ? $targetPanels * (float) $ps['power_wp'] : null,
                 chemistry: $bs['chemistry'] ?? null,
+                roundTripEfficiencyAssumed: $batteryEfficiency === null,
             ));
             if ($data['system_type'] === 'hybrid') {
                 $notes[] = 'Hybride : les batteries couvrent la part nocturne de la consommation (le jour est assuré par le PV et le réseau/groupe).';

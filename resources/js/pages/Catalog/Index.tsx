@@ -608,7 +608,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
                             {Object.entries(form.data.specs_json).map(([key, val]) => (
                                 <InputField
                                     key={key}
-                                    label={EQUIPMENT_SPEC_LABELS[key] ?? key}
+                                    label={EQUIPMENT_SPEC_LABELS[form.data.category === 'battery' && key === 'efficiency_pct' ? 'round_trip_efficiency_pct' : key] ?? key}
                                     hint={TERMS[key]}
                                     value={String(val ?? '')}
                                     onChange={(e) => updateSpec(key, e.target.value)}

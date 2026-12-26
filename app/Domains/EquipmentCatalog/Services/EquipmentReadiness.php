@@ -38,7 +38,7 @@ class EquipmentReadiness
     /** Données lues par les moteurs, dont l'absence affaiblit le contrôle. */
     private const ADVISED = [
         'pv_panel' => ['temp_coeff_voc_pct', 'temp_coeff_vmpp_pct', 'noct_c', 'area_m2', 'weight_kg', 'max_series_fuse_a'],
-        'battery' => ['chemistry', 'max_charge_current_a', 'max_discharge_current_a'],
+        'battery' => ['chemistry', 'efficiency_pct', 'max_charge_current_a', 'max_discharge_current_a'],
         'inverter' => ['inverter_type', 'max_pv_power_w', 'mppt_max_current_a', 'mppt_max_isc_a'],
         'mppt_controller' => ['battery_voltage_v', 'max_pv_power_w'],
     ];
@@ -60,6 +60,9 @@ class EquipmentReadiness
         }
 
         $specs = $item->specs_json ?? [];
+        if ($item->category === 'battery') {
+            $specs['efficiency_pct'] = $item->batteryEfficiencyPct();
+        }
         $missing = static fn (array $keys): array => array_values(array_filter($keys, static fn (string $k): bool => empty($specs[$k])));
 
         $advisedKeys = self::ADVISED[$item->category];

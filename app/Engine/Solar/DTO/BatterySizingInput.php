@@ -22,5 +22,7 @@ final readonly class BatterySizingInput
         public ?float $maxLoadPowerW = null,
         public ?float $installedPvPowerWp = null,
         public ?string $chemistry = null,
+        /** Rendement absent de la fiche : la valeur transmise est une hypothèse, à signaler. */
+        public bool $roundTripEfficiencyAssumed = false,
     ) {}
 }

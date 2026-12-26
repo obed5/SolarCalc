@@ -168,7 +168,7 @@ class SolarStudyController extends Controller
             'autonomy_days' => ['required', 'numeric', 'gt:0', 'lte:15'],
             'bus_voltage_v' => ['required', 'numeric', 'in:12,24,48,96,192,384,400'],
             'dod_pct' => ['required', 'numeric', 'between:20,95'],
-            'round_trip_efficiency_pct' => ['required', 'numeric', 'between:60,99'],
+            'round_trip_efficiency_pct' => ['required', 'numeric', 'between:50,100'],
             'autonomy_energy_fraction' => ['nullable', 'numeric', 'between:0.1,1'],
         ]);
 

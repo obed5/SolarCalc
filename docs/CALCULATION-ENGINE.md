@@ -1,7 +1,7 @@
 # SolarCalc — Spécification Scientifique du Moteur de Calcul (`CALCULATION-ENGINE.md`)
 
 > Date : 2026-12-06  
-> Version moteur cible : **v2.0.2** (`App\Engine\Support\EngineVersion`)
+> Version moteur cible : **v2.0.3** (`App\Engine\Support\EngineVersion`)
 
 ---
 
@@ -39,6 +39,7 @@ Chaque moteur sous `app/Engine/` est **100 % pur PHP** (zéro dépendance Larave
 ### 2.3 Dimensionnement batteries (`BatterySizingEngine`)
 - Énergie utile requise : $E_{utile} = E_j \cdot f_{secours} \cdot J_{aut}$ [Wh]
 - Énergie brute requise : $E_{brute} = \frac{E_{utile}}{DoD \cdot \eta_{RT} \cdot \eta_{ond} \cdot k_T}$ [Wh]
+- $\eta_{RT}$ : rendement aller-retour de la fiche batterie ; absent, il est supposé (95 % en mode rapide) et l'hypothèse est signalée.
 - Capacité parc : $C_{req} = \frac{E_{brute}}{U_{bus}}$ [Ah]
 - Architecture : $N_{s} = \text{round}(U_{bus} / U_{module})$, $N_p = \lceil C_{req} / C_{module} \rceil$
 - Contrôle BMS : $I_{dech,req} = \frac{P_{max}}{\eta_{ond} \cdot 0{,}90 \cdot U_{bus}} \le N_p \cdot I_{BMS,dech}$
