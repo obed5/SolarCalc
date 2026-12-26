@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Domains\Administration\Services\BackupService;
+use App\Domains\EquipmentCatalog\Models\EquipmentItem;
+use App\Domains\EquipmentCatalog\Services\EquipmentReadiness;
 use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoicePayment;
 use App\Domains\Projects\Models\Project;
@@ -26,7 +28,10 @@ class DashboardService
 
     private const TODO_LIMIT = 8;
 
-    public function __construct(private readonly BackupService $backups) {}
+    public function __construct(
+        private readonly BackupService $backups,
+        private readonly EquipmentReadiness $readiness,
+    ) {}
 
     /** @return array<string, mixed> */
     public function sales(User $user): array
@@ -102,6 +107,21 @@ class DashboardService
 
         if ($user->can('studies.run')) {
             $this->addProjects($user, $add);
+        }
+
+        if ($user->can('catalog.manage')) {
+            $blocked = EquipmentItem::query()
+                ->when(! $user->isSuperAdmin(), fn (Builder $q) => $q->visibleToOrganization($user->organization_id))
+                ->whereIn('category', EquipmentReadiness::categories())
+                ->get(['id', 'organization_id', 'category', 'specs_json'])
+                ->filter(fn (EquipmentItem $item): bool => $this->readiness->assess($item)['status'] === EquipmentReadiness::BLOCKED
+                    && $user->can('update', $item))
+                ->count();
+            if ($blocked > 0) {
+                $add(8, 'warning', 'Fiches à compléter', 'Catalogue', $blocked > 1
+                    ? "$blocked articles ne peuvent pas être dimensionnés"
+                    : '1 article ne peut pas être dimensionné', route('catalog.index', ['sheet' => EquipmentReadiness::BLOCKED], false));
+            }
         }
 
         usort($items, fn (array $a, array $b): int => $a['priority'] <=> $b['priority']);

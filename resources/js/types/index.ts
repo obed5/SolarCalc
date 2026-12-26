@@ -211,6 +211,12 @@ export interface EquipmentItem {
     organization_id: number | null;
     /** Calculé côté serveur : l'utilisateur peut modifier / archiver cet article. */
     can_manage?: boolean;
+    /** Calculé côté serveur : données exigées par les calculs ; null pour les câbles, protections et accessoires. */
+    readiness?: {
+        status: 'blocked' | 'partial' | 'ready' | 'no_pv_input';
+        missing_required: string[];
+        missing_advised: string[];
+    } | null;
     category: 'pv_panel' | 'battery' | 'inverter' | 'mppt_controller' | 'cable' | 'protection' | 'accessory';
     manufacturer: string;
     model: string;

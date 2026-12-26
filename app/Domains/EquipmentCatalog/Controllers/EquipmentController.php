@@ -7,6 +7,7 @@ namespace App\Domains\EquipmentCatalog\Controllers;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\EquipmentCatalog\Requests\EquipmentRequest;
 use App\Domains\EquipmentCatalog\Services\EquipmentCatalogService;
+use App\Domains\EquipmentCatalog\Services\EquipmentReadiness;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class EquipmentController extends Controller
 {
     public function __construct(
         private readonly EquipmentCatalogService $service,
+        private readonly EquipmentReadiness $readiness,
     ) {}
 
     public function index(Request $request): Response
@@ -29,6 +31,21 @@ class EquipmentController extends Controller
         $query = EquipmentItem::query();
         if (! $user->isSuperAdmin()) {
             $query->visibleToOrganization($user->organization_id);
+        }
+
+        // État des fiches sur tout le catalogue visible, avant les filtres d'affichage.
+        $byStatus = (clone $query)->whereIn('category', EquipmentReadiness::categories())
+            ->get(['id', 'category', 'specs_json'])
+            ->groupBy(fn (EquipmentItem $item): string => $this->readiness->assess($item)['status']);
+        $withoutPrice = (clone $query)->whereNull('unit_price_usd')->count();
+
+        $sheet = $request->string('sheet')->toString();
+        if (in_array($sheet, EquipmentReadiness::STATUSES, true)) {
+            $query->whereIn('id', $byStatus->get($sheet)?->pluck('id') ?? []);
+        } elseif ($sheet === 'no_price') {
+            $query->whereNull('unit_price_usd');
+        } else {
+            $sheet = '';
         }
 
         if ($category = $request->input('category')) {
@@ -47,13 +64,20 @@ class EquipmentController extends Controller
         $items = $query->orderBy('category')->orderBy('manufacturer')->orderBy('model')
             ->paginate(16)
             ->withQueryString();
-        $items->getCollection()->each(fn (EquipmentItem $item) => $item->setAttribute('can_manage', $user->can('update', $item)));
+        $items->getCollection()->each(fn (EquipmentItem $item) => $item
+            ->setAttribute('can_manage', $user->can('update', $item))
+            ->setAttribute('readiness', $this->readiness->assess($item)));
 
         return Inertia::render('Catalog/Index', [
             'items' => $items,
             'filters' => [
                 'category' => $category ?? '',
                 'search' => $search,
+                'sheet' => $sheet,
+            ],
+            'sheets' => [
+                ...collect(EquipmentReadiness::STATUSES)->mapWithKeys(fn (string $s): array => [$s => $byStatus->get($s)?->count() ?? 0])->all(),
+                'no_price' => $withoutPrice,
             ],
         ]);
     }
@@ -72,7 +96,8 @@ class EquipmentController extends Controller
         $this->authorize('update', $equipment);
         $this->service->update($equipment, $request->validated(), $request->user(), $request->file('datasheet_file'));
 
-        return redirect()->route('catalog.index')
+        // Retour à la même liste filtrée, pour compléter les fiches l'une après l'autre.
+        return redirect()->back(fallback: route('catalog.index'))
             ->with('success', 'Fiche équipement mise à jour.');
     }
 

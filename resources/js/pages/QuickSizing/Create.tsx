@@ -470,7 +470,7 @@ export default function QuickSizingCreate({
                                     <option value="">Automatique (compatible avec le bus)</option>
                                     {batteries.map((b) => (
                                         <option key={b.id} value={b.id}>
-                                            {b.manufacturer} {b.model}
+                                            {b.manufacturer} {b.model}{batteryComplete(b) ? '' : ' — fiche incomplète'}
                                         </option>
                                     ))}
                                 </SelectField>
@@ -583,7 +583,7 @@ export default function QuickSizingCreate({
                                         <option value="">Automatique</option>
                                         {batteries.map((b) => (
                                             <option key={b.id} value={b.id}>
-                                                {b.manufacturer} {b.model}
+                                                {b.manufacturer} {b.model}{batteryComplete(b) ? '' : ' — fiche incomplète'}
                                             </option>
                                         ))}
                                     </SelectField>
@@ -730,6 +730,11 @@ function inverterLabel(i: CatalogItem): string {
 /** Fiche panneau utilisable pour le câblage (Voc, Vmpp, Isc, Impp connus). */
 function panelComplete(p: CatalogItem): boolean {
     return ['voc_v', 'vmpp_v', 'isc_a', 'impp_a'].every((k) => p.specs_json[k] != null && p.specs_json[k] !== '');
+}
+
+/** Fiche batterie utilisable pour le stockage (tension, capacité, profondeur de décharge connues). */
+function batteryComplete(b: CatalogItem): boolean {
+    return ['nominal_voltage_v', 'capacity_ah', 'max_dod_pct'].every((k) => b.specs_json[k] != null && b.specs_json[k] !== '');
 }
 
 /** Fiche onduleur utilisable pour le câblage (plage MPPT, tension DC max., nombre de MPPT connus). */

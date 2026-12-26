@@ -66,7 +66,7 @@ class CatalogEditTest extends TestCase
         $this->actingAs($admin)
             ->put("/catalog/{$longi->id}", $this->payload($longi, ['unit_price_usd' => 175.5, 'specs_json' => $specs]))
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/catalog');
+            ->assertRedirect('/catalog?search=PNS021');
 
         $longi->refresh();
         $this->assertEquals(175.5, (float) $longi->unit_price_usd);

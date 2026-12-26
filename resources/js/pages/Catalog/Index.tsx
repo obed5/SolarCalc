@@ -5,6 +5,7 @@ import AppLayout from '@/layouts/AppLayout';
 import { PdfActions } from '@/components/ui/PdfActions';
 import { TERMS } from '@/lib/glossary';
 import {
+    AlertBanner,
     Badge,
     Button,
     Card,
@@ -18,7 +19,7 @@ import {
 } from '@/components/ui/Primitives';
 import type { EquipmentItem, Paginated, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
-import { EQUIPMENT_SPEC_LABELS, formatMoney, formatNumber } from '@/lib/format';
+import { EQUIPMENT_SPEC_LABELS, formatMoney, formatNumber, type SemanticTone } from '@/lib/format';
 
 /** Caractéristiques indispensables aux calculs (mêmes listes que EquipmentRequest). */
 const REQUIRED_SPECS: Partial<Record<EquipmentItem['category'], string[]>> = {
@@ -42,8 +43,26 @@ const REQUIRED_SPECS: Partial<Record<EquipmentItem['category'], string[]>> = {
 
 interface CatalogProps {
     items: Paginated<EquipmentItem>;
-    filters: { category: string; search: string };
+    filters: { category: string; search: string; sheet: string };
+    sheets: Record<SheetFilter, number>;
 }
+
+type SheetFilter = NonNullable<EquipmentItem['readiness']>['status'] | 'no_price';
+
+/** État d'une fiche au regard des calculs de dimensionnement. */
+const SHEET_META: Record<SheetFilter, { label: string; help: string; tone: SemanticTone }> = {
+    blocked: { label: 'À compléter', help: 'Calcul impossible : une donnée indispensable manque.', tone: 'danger' },
+    partial: { label: 'À préciser', help: 'Calcul possible, mais certains contrôles sont ignorés ou supposés.', tone: 'warning' },
+    ready: { label: 'Complète', help: 'Toutes les données utiles au calcul sont renseignées.', tone: 'success' },
+    no_pv_input: {
+        label: 'Sans entrée solaire',
+        help: 'Convertisseur sans MPPT déclaré : à associer à un régulateur, hors dimensionnement rapide.',
+        tone: 'neutral',
+    },
+    no_price: { label: 'Sans prix', help: 'Compté à 0 USD dans les devis.', tone: 'warning' },
+};
+
+const specNames = (keys: string[]) => keys.map((k) => EQUIPMENT_SPEC_LABELS[k] ?? k).join(', ');
 
 const categoryLabels: Record<EquipmentItem['category'], string> = {
     pv_panel: 'Panneau PV',
@@ -55,7 +74,7 @@ const categoryLabels: Record<EquipmentItem['category'], string> = {
     accessory: 'Accessoire',
 };
 
-export default function CatalogIndex({ items, filters }: CatalogProps) {
+export default function CatalogIndex({ items, filters, sheets }: CatalogProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
 
@@ -114,7 +133,11 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
         setEditing(item);
         // Les caractéristiques exigées par les moteurs mais absentes de la fiche apparaissent vides, à compléter.
         const flatSpecs: Record<string, string | number> = Object.fromEntries(
-            (REQUIRED_SPECS[item.category] ?? []).map((k) => [k, '']),
+            [
+                ...(REQUIRED_SPECS[item.category] ?? []),
+                ...(item.readiness?.missing_required ?? []),
+                ...(item.readiness?.missing_advised ?? []),
+            ].map((k) => [k, '']),
         );
         for (const [k, v] of Object.entries(item.specs_json ?? {})) {
             flatSpecs[k] = typeof v === 'number' || typeof v === 'string' ? v : String(v ?? '');
@@ -183,7 +206,15 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
 
     const applyFilters = (e: React.FormEvent) => {
         e.preventDefault();
-        router.get(routeUrl('catalog.index'), { search, category }, { preserveState: true });
+        router.get(routeUrl('catalog.index'), { search, category, sheet: filters.sheet }, { preserveState: true });
+    };
+
+    const filterSheet = (sheet: SheetFilter) => {
+        router.get(
+            routeUrl('catalog.index'),
+            { search, category, sheet: filters.sheet === sheet ? '' : sheet },
+            { preserveState: true, preserveScroll: true }
+        );
     };
 
     const resetFilters = () => {
@@ -267,13 +298,39 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                         <Button type="submit" variant="secondary">
                             Filtrer
                         </Button>
-                        {(filters.search || filters.category) && (
+                        {(filters.search || filters.category || filters.sheet) && (
                             <Button type="button" variant="ghost" onClick={resetFilters}>
                                 Réinitialiser
                             </Button>
                         )}
                     </div>
                 </form>
+
+                <div className="mt-4 border-t border-border pt-4">
+                    <h2 className="text-xs font-semibold text-text">État des fiches pour le dimensionnement</h2>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        {(Object.keys(SHEET_META) as SheetFilter[])
+                            .filter((key) => sheets[key] > 0 || filters.sheet === key)
+                            .map((key) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    aria-pressed={filters.sheet === key}
+                                    title={SHEET_META[key].help}
+                                    onClick={() => filterSheet(key)}
+                                    className={`flex min-h-[38px] items-center gap-2 rounded border px-3 py-1.5 text-xs transition hover:bg-bg ${
+                                        filters.sheet === key ? 'border-primary bg-primary-soft' : 'border-border'
+                                    }`}
+                                >
+                                    <span className="font-heading text-base font-extrabold text-text tabular-nums">{sheets[key]}</span>
+                                    <Badge tone={SHEET_META[key].tone}>{SHEET_META[key].label}</Badge>
+                                </button>
+                            ))}
+                    </div>
+                    {filters.sheet && (
+                        <p className="mt-2 text-xs text-muted">{SHEET_META[filters.sheet as SheetFilter].help}</p>
+                    )}
+                </div>
             </Card>
 
             <Card className="mt-5 overflow-hidden">
@@ -325,6 +382,22 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                                         </td>
                                         <td className="px-5 py-3.5 font-mono text-xs text-text tabular-nums">
                                             {summarizeSpecs(item)}
+                                            {item.readiness && item.readiness.status !== 'ready' && (
+                                                <div className="mt-1.5 max-w-md font-body whitespace-normal text-muted">
+                                                    <Badge tone={SHEET_META[item.readiness.status].tone}>
+                                                        {SHEET_META[item.readiness.status].label}
+                                                    </Badge>
+                                                    <span className="mt-1 block">
+                                                        {item.readiness.status === 'no_pv_input'
+                                                            ? 'À associer à un régulateur solaire.'
+                                                            : `Manque : ${specNames(
+                                                                  item.readiness.status === 'blocked'
+                                                                      ? item.readiness.missing_required
+                                                                      : item.readiness.missing_advised
+                                                              )}`}
+                                                    </span>
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="px-5 py-3.5 text-xs text-muted">
                                             <div className="font-mono font-medium text-text">{item.datasheet_reference}</div>
@@ -485,6 +558,26 @@ export default function CatalogIndex({ items, filters }: CatalogProps) {
                         <div className="mb-3 font-mono text-xs font-semibold text-text uppercase">
                             Caractéristiques techniques ({categoryLabels[form.data.category]})
                         </div>
+                        {editing?.readiness && editing.readiness.status !== 'ready' && editing.category === form.data.category && (
+                            <AlertBanner
+                                tone={editing.readiness.status === 'blocked' ? 'warning' : 'info'}
+                                title="Valeurs à relever sur la fiche du fabricant ou l’étiquette"
+                                className="mb-4"
+                            >
+                                {editing.readiness.missing_required.length > 0 && (
+                                    <p>
+                                        {editing.readiness.status === 'no_pv_input'
+                                            ? 'Seulement si l’appareil a une entrée solaire : '
+                                            : 'Indispensable au calcul : '}
+                                        {specNames(editing.readiness.missing_required)}.
+                                    </p>
+                                )}
+                                {editing.readiness.missing_advised.length > 0 && (
+                                    <p>Utile pour des contrôles complets : {specNames(editing.readiness.missing_advised)}.</p>
+                                )}
+                                <p>Laissez vide ce que vous ne connaissez pas.</p>
+                            </AlertBanner>
+                        )}
                         <div className="grid gap-3 sm:grid-cols-3">
                             {Object.entries(form.data.specs_json).map(([key, val]) => (
                                 <InputField
