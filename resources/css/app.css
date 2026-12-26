@@ -44,6 +44,8 @@
     --brand-energy-storage: #3F6A0E;
     --brand-energy-load: #13202E;
     --brand-energy-conversion: #B5381A;
+    --brand-series-1: #2F6FB5;
+    --brand-series-2: #C77700;
     --brand-radius: 4px;
     --brand-shadow-overlay: 0 16px 40px -8px rgba(7, 22, 41, 0.3);
     --brand-ease: cubic-bezier(0.2, 0, 0, 1);
@@ -82,6 +84,8 @@
     --brand-energy-storage: #A8E05F;
     --brand-energy-load: #EAF2FF;
     --brand-energy-conversion: #FF8A6B;
+    --brand-series-1: #4F8FDB;
+    --brand-series-2: #C98500;
     --brand-shadow-overlay: 0 16px 40px -8px rgba(0, 0, 0, 0.55);
 }
 
@@ -120,6 +124,8 @@
     --brand-energy-storage: #3F6A0E;
     --brand-energy-load: #13202E;
     --brand-energy-conversion: #B5381A;
+    --brand-series-1: #2F6FB5;
+    --brand-series-2: #C77700;
     background-color: var(--brand-bg);
     color: var(--brand-text);
 }
@@ -278,6 +284,8 @@
         --brand-energy-storage: #3F6A0E;
         --brand-energy-load: #13202E;
         --brand-energy-conversion: #B5381A;
+    --brand-series-1: #2F6FB5;
+    --brand-series-2: #C77700;
     }
 }
 

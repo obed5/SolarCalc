@@ -69,6 +69,7 @@ export const QUOTATION_STATUS_META: Record<string, { label: string; tone: Semant
     sent: { label: 'Envoyé', tone: 'info' },
     approved: { label: 'Validé', tone: 'success' },
     rejected: { label: 'Refusé', tone: 'danger' },
+    expired: { label: 'Expiré', tone: 'warning' },
     archived: { label: 'Archivé', tone: 'neutral' },
 };
 

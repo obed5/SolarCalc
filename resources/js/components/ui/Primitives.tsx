@@ -461,7 +461,7 @@ export function KpiCard({
                 </span>
                 {Icon && <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />}
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5 font-heading text-3xl leading-none font-extrabold tracking-tight text-text tabular-nums">
+            <div className="mt-2 flex flex-wrap items-baseline gap-1.5 font-heading text-3xl leading-none font-extrabold tracking-tight text-text tabular-nums">
                 <span>{value}</span>
                 {unit && <span className="font-mono text-xs font-medium tracking-normal text-muted">{unit}</span>}
             </div>
