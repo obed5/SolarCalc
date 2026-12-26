@@ -44,6 +44,20 @@ class FinancialAnalysisEngineTest extends TestCase
         $this->assertEqualsWithDelta(0.2, $out['avoided_cost_per_kwh'], 1e-6);
     }
 
+    public function test_surplus_of_sunny_months_is_never_counted_as_savings(): void
+    {
+        // 10 kWh/j consommés ; six mois à 5 kWh/j, six mois à 20 kWh/j : la moyenne dépasse le besoin, pas les mois sombres.
+        $days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        $monthly = array_map(static fn (int $d, int $m): float => $d * ($m < 6 ? 5.0 : 20.0), $days, array_keys($days));
+        $input = ['annualPvProductionKwh' => array_sum($monthly), 'monthlyPvProductionKwh' => $monthly];
+
+        $out = (new FinancialAnalysisEngine)->calculate($this->baseInput($input))->outputs;
+        $this->assertEqualsWithDelta(181 * 5.0 + 184 * 10.0, $out['cashflows'][0]['solar_kwh'], 0.1);
+
+        $annualOnly = (new FinancialAnalysisEngine)->calculate($this->baseInput(['annualPvProductionKwh' => array_sum($monthly)]))->outputs;
+        $this->assertEqualsWithDelta(3650.0, $annualOnly['cashflows'][0]['solar_kwh'], 0.1);
+    }
+
     public function test_payback_npv_and_irr_without_replacements(): void
     {
         $result = (new FinancialAnalysisEngine)->calculate($this->baseInput());

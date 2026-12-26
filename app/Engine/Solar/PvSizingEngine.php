@@ -103,6 +103,22 @@ final class PvSizingEngine
         $estimatedDailyProdWh = $installedPvWp * $input->hspHoursPerDay * $pr;
         $estimatedMonthlyProdKwh = ($estimatedDailyProdWh * 30.4375) / 1000.0;
         $estimatedAnnualProdKwh = ($estimatedDailyProdWh * 365.0) / 1000.0;
+        $monthlyProdKwh = null;
+        if ($input->monthlyHsp !== null && count($input->monthlyHsp) === 12) {
+            // Dimensionnement sur la HSP retenue (mois le plus faible), production sur l'ensoleillement réel de chaque mois.
+            $monthlyProdKwh = array_map(
+                static fn (float $hsp, int $days): float => $installedPvWp * $hsp * $days * $pr / 1000.0,
+                array_map(floatval(...), array_values($input->monthlyHsp)),
+                self::DAYS_PER_MONTH
+            );
+            $estimatedAnnualProdKwh = array_sum($monthlyProdKwh);
+            $estimatedMonthlyProdKwh = $estimatedAnnualProdKwh / 12.0;
+            $issues->addAssumption('ANNUAL_PRODUCTION_MONTHLY_HSP', sprintf(
+                'Panneaux dimensionnés avec une HSP de %s h/j ; production annuelle calculée avec les HSP mensuelles du site (moyenne %s h/j).',
+                number_format($input->hspHoursPerDay, 2, ',', ' '),
+                number_format($estimatedAnnualProdKwh * 1000.0 / ($installedPvWp * $pr * 365.0), 2, ',', ' ')
+            ));
+        }
         $actualCoveragePct = ($estimatedDailyProdWh / $input->dailyEnergyWh) * 100.0;
 
         $requiredAreaM2 = null;
@@ -140,6 +156,7 @@ final class PvSizingEngine
             'estimated_daily_production_kwh' => round($estimatedDailyProdWh / 1000.0, 3),
             'estimated_monthly_production_kwh' => round($estimatedMonthlyProdKwh, 2),
             'estimated_annual_production_kwh' => round($estimatedAnnualProdKwh, 2),
+            'monthly_production_kwh' => $monthlyProdKwh !== null ? array_map(static fn (float $v): float => round($v, 2), $monthlyProdKwh) : null,
             'coverage_pct' => round($actualCoveragePct, 1),
             'required_area_m2' => $requiredAreaM2,
             'total_weight_kg' => $totalWeightKg,
@@ -162,6 +179,7 @@ final class PvSizingEngine
             inputs: [
                 'daily_energy_wh' => $input->dailyEnergyWh,
                 'hsp_hours_per_day' => $input->hspHoursPerDay,
+                'monthly_hsp' => $input->monthlyHsp,
                 'solar_data_source' => $input->solarDataSource,
                 'panel_power_wp' => $input->panelPowerWp,
                 'azimuth_deg' => $input->azimuthDeg,
@@ -194,6 +212,8 @@ final class PvSizingEngine
             ],
         );
     }
+
+    private const DAYS_PER_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
     /** @return array<string, string> */
     private function units(): array

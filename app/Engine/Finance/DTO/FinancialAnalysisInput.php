@@ -13,6 +13,7 @@ namespace App\Engine\Finance\DTO;
  */
 final readonly class FinancialAnalysisInput
 {
+    /** @param  array<int, float>|null  $monthlyPvProductionKwh  production de janvier à décembre, pour ne pas compter l'excédent d'un mois dans un autre */
     public function __construct(
         public ?float $dailyConsumptionWh,
         public ?float $investmentCost,
@@ -36,5 +37,6 @@ final readonly class FinancialAnalysisInput
         public int $batteryLifetimeYears = 10,
         public ?float $gridEmissionKgPerKwh = null,
         public float $dieselEmissionKgPerLiter = 2.68,
+        public ?array $monthlyPvProductionKwh = null,
     ) {}
 }

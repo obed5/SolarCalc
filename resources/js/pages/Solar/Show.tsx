@@ -310,7 +310,7 @@ export default function SolarShow({
                                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                                     <KpiCard label="PV installé" value={formatNumber(pvOut.installed_pv_kwp as number, 2)} unit="kWc" sublabel={`${formatNumber(pvOut.panel_count as number, 0)} panneaux`} tone="accent" />
                                     <KpiCard label="PR composite" value={formatNumber(pvOut.performance_ratio as number, 3)} tone="primary" />
-                                    <KpiCard label="Productible an" value={formatNumber(pvOut.estimated_annual_production_kwh as number, 0)} unit="kWh/an" sublabel={`${formatNumber(pvOut.estimated_daily_production_kwh as number, 1)} kWh/j`} tone="success" />
+                                    <KpiCard label="Productible an" value={formatNumber(pvOut.estimated_annual_production_kwh as number, 0)} unit="kWh/an" sublabel={`${formatNumber(pvOut.estimated_daily_production_kwh as number, 1)} kWh/j${pvOut.monthly_production_kwh ? ' le mois le plus faible' : ''}`} tone="success" />
                                     <KpiCard label="Surface requise" value={formatNumber(pvOut.required_area_m2 as number, 1)} unit="m²" sublabel={pvOut.total_weight_kg ? `${formatNumber(pvOut.total_weight_kg as number, 0)} kg` : undefined} tone="info" />
                                 </div>
                             )}

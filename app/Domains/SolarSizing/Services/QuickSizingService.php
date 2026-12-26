@@ -180,6 +180,7 @@ class QuickSizingService
             inverterEfficiencyPct: self::PV_LOSSES['inverter_eff'],
             batteryPathEfficiencyPct: $offGridLike ? 92.0 : 100.0,
             coverageTargetPct: (float) ($data['coverage_target_pct'] ?? 100.0),
+            monthlyHsp: SiteSolar::monthlyFor((float) $data['hsp_hours_per_day'], $data['hsp_monthly'] ?? null),
         ));
         $requiredPanels = (int) ($pv->outputs['panel_count'] ?? 0);
         $panelAdjust = (int) ($data['panel_adjust'] ?? 0);
@@ -300,6 +301,34 @@ class QuickSizingService
     }
 
     /**
+     * Production des panneaux réellement posés (calepinage et ajustements compris).
+     *
+     * @param  array<string, mixed>  $c
+     * @return array{annual_pv_production_kwh: ?float, monthly_pv_production_kwh: array<int, float>|null}
+     */
+    private function installedProduction(array $c): array
+    {
+        $out = $c['pv']->outputs;
+        if (! isset($out['estimated_annual_production_kwh'], $out['panel_count']) || $out['panel_count'] <= 0) {
+            return ['annual_pv_production_kwh' => null, 'monthly_pv_production_kwh' => null];
+        }
+        $ratio = $c['final_panels'] / (int) $out['panel_count'];
+
+        return [
+            'annual_pv_production_kwh' => (float) $out['estimated_annual_production_kwh'] * $ratio,
+            'monthly_pv_production_kwh' => isset($out['monthly_production_kwh'])
+                ? array_map(static fn (float|int $v): float => $v * $ratio, $out['monthly_production_kwh'])
+                : null,
+        ];
+    }
+
+    /** @param  array<string, mixed>  $c */
+    private function batteryReplacementCost(array $c): ?float
+    {
+        return $c['battery']?->unit_price_usd !== null ? (float) $c['battery']->unit_price_usd * $c['modules'] : null;
+    }
+
+    /**
      * Résumé sérialisable pour l'étape 4 de l'assistant.
      *
      * @param  array<string, mixed>  $data
@@ -316,13 +345,11 @@ class QuickSizingService
         if ($this->hasFinancialInputs($data)) {
             $financial = $this->financial->preview($this->financialParams($data), [
                 'daily_consumption_wh' => $c['energy']->outputs['daily_energy_wh'] ?? null,
-                'annual_pv_production_kwh' => isset($c['pv']->outputs['estimated_annual_production_kwh'], $c['pv']->outputs['panel_count']) && $c['pv']->outputs['panel_count'] > 0
-                    ? (float) $c['pv']->outputs['estimated_annual_production_kwh'] * $c['final_panels'] / (int) $c['pv']->outputs['panel_count']
-                    : null,
+                ...$this->installedProduction($c),
                 'solar_coverage_pct' => 100.0,
                 'investment_cost_usd' => $c['estimate']['total_ttc_usd'] > 0 ? $c['estimate']['total_ttc_usd'] : null,
                 'inverter_replacement_cost_usd' => $c['inverter']?->unit_price_usd !== null ? (float) $c['inverter']->unit_price_usd : null,
-                'battery_replacement_cost_usd' => $c['battery']?->unit_price_usd !== null ? (float) $c['battery']->unit_price_usd * $c['modules'] : null,
+                'battery_replacement_cost_usd' => $this->batteryReplacementCost($c),
                 'grid_availability_hours_per_day' => $data['system_type'] === 'off_grid' ? 0.0 : 24.0,
                 'exchange_rate_usd_cdf' => $this->quotations->latestUsdCdfRate($organizationId),
             ]);
@@ -359,7 +386,7 @@ class QuickSizingService
                 'panels' => $c['final_panels'],
                 'installed_kwp' => round($c['final_panels'] * $panelWp / 1000, 2),
                 'required_kwp' => isset($c['pv']->outputs['required_pv_wp']) ? round((float) $c['pv']->outputs['required_pv_wp'] / 1000, 2) : null,
-                'annual_production_kwh' => $c['pv']->outputs['estimated_annual_production_kwh'] ?? null,
+                'annual_production_kwh' => $this->installedProduction($c)['annual_pv_production_kwh'],
                 'roof_area_m2' => $c['pv']->outputs['required_area_m2'] ?? null,
             ],
             'battery' => $c['battery'] ? [
@@ -515,7 +542,11 @@ class QuickSizingService
             }
 
             if ($this->hasFinancialInputs($data)) {
-                $this->financial->run($building, $this->financialParams($data), $actor);
+                $this->financial->run($building, $this->financialParams($data), $actor, [
+                    // Matériel réellement posé, comme dans l'aperçu et le devis.
+                    ...$this->installedProduction($c),
+                    'battery_replacement_cost_usd' => $this->batteryReplacementCost($c),
+                ]);
             }
 
             return $quotation;

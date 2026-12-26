@@ -46,6 +46,25 @@ final class SiteSolar
     }
 
     /**
+     * Valeurs mensuelles à utiliser avec une HSP de calcul, ou null si cette HSP a été saisie autrement
+     * (ni le mois le plus faible, ni la moyenne annuelle).
+     *
+     * @param  array<int, float|int|string>|null  $monthly
+     * @return array<int, float>|null
+     */
+    public static function monthlyFor(?float $hsp, ?array $monthly): ?array
+    {
+        if ($hsp === null || $monthly === null || count($monthly) !== 12) {
+            return null;
+        }
+        if (abs((float) min($monthly) - $hsp) > 0.02 && ! self::matchesAnnual($monthly, $hsp)) {
+            return null;
+        }
+
+        return array_map(floatval(...), array_values($monthly));
+    }
+
+    /**
      * Champs du projet à partir du dimensionnement rapide, qui saisit la HSP du mois le plus faible.
      *
      * @param  array<int, float|int|string>|null  $monthly

@@ -6,6 +6,7 @@ namespace App\Engine\Solar\DTO;
 
 final readonly class PvSizingInput
 {
+    /** @param  array<int, float>|null  $monthlyHsp  12 HSP mensuelles (h/j) : production annuelle seulement, jamais le nombre de panneaux */
     public function __construct(
         public ?float $dailyEnergyWh,
         public ?float $hspHoursPerDay,
@@ -26,5 +27,6 @@ final readonly class PvSizingInput
         public float $orientationFactor = 1.0,
         public ?float $overridePr = null,
         public float $coverageTargetPct = 100.0,
+        public ?array $monthlyHsp = null,
     ) {}
 }

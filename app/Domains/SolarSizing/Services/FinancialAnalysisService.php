@@ -49,6 +49,10 @@ class FinancialAnalysisService
         $quotation = $this->referenceQuotation($building);
 
         $pvCoverage = isset($pvRun?->outputs_json['coverage_pct']) ? (float) $pvRun->outputs_json['coverage_pct'] : null;
+        // coverage_pct décrit le mois le plus faible ; la rentabilité porte sur l'année entière.
+        if (isset($pvRun?->outputs_json['monthly_production_kwh'], $pvRun->inputs_json['daily_energy_wh']) && $pvRun->inputs_json['daily_energy_wh'] > 0) {
+            $pvCoverage = (float) $pvRun->outputs_json['estimated_annual_production_kwh'] / ((float) $pvRun->inputs_json['daily_energy_wh'] * 0.365) * 100.0;
+        }
         $coverage = $building->system_type === 'on_grid' && $pvCoverage !== null
             ? max(1.0, min(100.0, $pvCoverage))
             : 100.0;
@@ -68,6 +72,7 @@ class FinancialAnalysisService
         return [
             'daily_consumption_wh' => isset($energyRun?->outputs_json['daily_energy_wh']) ? (float) $energyRun->outputs_json['daily_energy_wh'] : null,
             'annual_pv_production_kwh' => isset($pvRun?->outputs_json['estimated_annual_production_kwh']) ? (float) $pvRun->outputs_json['estimated_annual_production_kwh'] : null,
+            'monthly_pv_production_kwh' => $pvRun?->outputs_json['monthly_production_kwh'] ?? null,
             'solar_coverage_pct' => $coverage,
             'investment_cost_usd' => $quotation ? (float) $quotation->total_ttc_usd : null,
             'quotation_reference' => $quotation?->reference,
@@ -110,6 +115,8 @@ class FinancialAnalysisService
             currency: 'USD',
             solarCoveragePct: (float) ($pick('solar_coverage_pct') ?? 100.0),
             annualPvProductionKwh: $pick('annual_pv_production_kwh') !== null ? (float) $pick('annual_pv_production_kwh') : null,
+            // Une production annuelle saisie à la main n'est plus décrite par les 12 valeurs calculées.
+            monthlyPvProductionKwh: empty($params['annual_pv_production_kwh']) ? ($defaults['monthly_pv_production_kwh'] ?? null) : null,
             gridTariffPerKwh: $toUsd($params['grid_tariff_per_kwh'] ?? null, $priceCurrency),
             gridAvailabilityHoursPerDay: (float) ($pick('grid_availability_hours_per_day') ?? 24.0),
             hasGenerator: $hasGenerator,
@@ -135,10 +142,13 @@ class FinancialAnalysisService
         return $this->engine->calculate($this->buildInput($params, $defaults));
     }
 
-    /** @param array<string, mixed> $params */
-    public function run(Building $building, array $params, User $actor): CalculationRun
+    /**
+     * @param  array<string, mixed>  $params
+     * @param  array<string, mixed>  $overrides  valeurs par défaut mieux connues de l'appelant
+     */
+    public function run(Building $building, array $params, User $actor, array $overrides = []): CalculationRun
     {
-        $defaults = $this->defaults($building);
+        $defaults = [...$this->defaults($building), ...$overrides];
         $result = $this->preview($params, $defaults);
 
         return $this->runner->persistRun(

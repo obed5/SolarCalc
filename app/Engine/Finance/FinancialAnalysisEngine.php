@@ -20,6 +20,8 @@ final class FinancialAnalysisEngine
 {
     public const MODULE_TYPE = 'financial_analysis';
 
+    private const DAYS_PER_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
     public function calculate(FinancialAnalysisInput $input): EngineResult
     {
         $issues = new IssueCollection;
@@ -115,6 +117,25 @@ final class FinancialAnalysisEngine
             ));
         }
 
+        // Mois par mois quand c'est connu : l'excédent d'un mois ensoleillé ne couvre pas un mois plus sombre.
+        $monthly = $productionYear1 !== null && $input->monthlyPvProductionKwh !== null && count($input->monthlyPvProductionKwh) === 12
+            ? array_values($input->monthlyPvProductionKwh)
+            : null;
+        $usableKwh = static function (float $factor) use ($monthly, $productionYear1, $targetSolarKwh, $input): float {
+            if ($monthly === null) {
+                return min($targetSolarKwh, $productionYear1 * $factor);
+            }
+            $usable = 0.0;
+            foreach ($monthly as $m => $kwh) {
+                $usable += min($input->dailyConsumptionWh * self::DAYS_PER_MONTH[$m] / 1000.0, (float) $kwh * $factor);
+            }
+
+            return min($targetSolarKwh, $usable);
+        };
+        if ($monthly !== null) {
+            $issues->addAssumption('MONTHLY_SURPLUS_NOT_VALUED', 'Production comparée à la consommation mois par mois : l\'énergie produite en trop n\'est pas comptée comme une économie.');
+        }
+
         // --- Flux de trésorerie annuels ----------------------------------------------------
         $investment = (float) $input->investmentCost;
         $cashflows = [];
@@ -131,7 +152,7 @@ final class FinancialAnalysisEngine
         for ($y = 1; $y <= $years; $y++) {
             $degradationFactor = (1.0 - $degradation) ** ($y - 1);
             $solarKwh = $productionYear1 !== null
-                ? min($targetSolarKwh, $productionYear1 * $degradationFactor)
+                ? $usableKwh($degradationFactor)
                 : $targetSolarKwh * $degradationFactor;
 
             $savings = $solarKwh * $avoidedCostPerKwh * ((1.0 + $energyEsc) ** ($y - 1));
@@ -334,6 +355,7 @@ final class FinancialAnalysisEngine
                 'currency' => $c,
                 'solar_coverage_pct' => $input->solarCoveragePct,
                 'annual_pv_production_kwh' => $input->annualPvProductionKwh,
+                'monthly_pv_production_kwh' => $input->monthlyPvProductionKwh,
                 'grid_tariff_per_kwh' => $input->gridTariffPerKwh,
                 'grid_availability_hours_per_day' => $input->gridAvailabilityHoursPerDay,
                 'has_generator' => $input->hasGenerator,
@@ -385,7 +407,7 @@ final class FinancialAnalysisEngine
                 [
                     'code' => 'FIN_CASHFLOW',
                     'name' => 'Flux annuel net et cumul',
-                    'expression' => 'F_a = E_sol,a × c_évité × (1+i_é)^(a-1) − M × (1+i_m)^(a-1) − R_a ; E_sol,a = min(E_visée, P_PV × (1−d)^(a-1))',
+                    'expression' => 'F_a = E_sol,a × c_évité × (1+i_é)^(a-1) − M × (1+i_m)^(a-1) − R_a ; E_sol,a = min(E_visée, P_PV × (1−d)^(a-1)), limitée chaque mois à la consommation si la production mensuelle est connue',
                     'variables' => 'c_évité ['.$c.'/kWh], i_é, i_m [-], M ['.$c.'/an], R_a remplacements ['.$c.'], d dégradation [-]',
                     'validity_conditions' => 'Prix constants hors hausse annuelle déclarée.',
                     'limits' => 'Pas de fiscalité, de subvention, ni de valeur résiduelle en fin de période.',

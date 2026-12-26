@@ -116,6 +116,9 @@ class SolarStudyController extends Controller
             : ($energyRun?->outputs_json['daily_energy_wh'] ?? null);
 
         $sizing = SiteSolar::forSizing($project);
+        $siteMonthly = SiteSolar::matchesAnnual($project->site_hsp_monthly_json, $project->site_hsp_annual)
+            ? $project->site_hsp_monthly_json
+            : null;
         $hsp = isset($data['hsp_hours_per_day']) ? (float) $data['hsp_hours_per_day'] : $sizing['hsp'];
 
         $source = $data['solar_data_source'] ?? $sizing['source'];
@@ -138,6 +141,7 @@ class SolarStudyController extends Controller
             inverterEfficiencyPct: (float) ($data['inverter_efficiency_pct'] ?? 95.0),
             batteryPathEfficiencyPct: (float) ($data['battery_path_efficiency_pct'] ?? ($building->system_type === 'on_grid' ? 100.0 : 92.0)),
             coverageTargetPct: (float) ($data['coverage_target_pct'] ?? 100.0),
+            monthlyHsp: SiteSolar::monthlyFor($hsp, $siteMonthly),
         ));
 
         $normData = $this->runner->resolveNormProfileData($building);

@@ -1,7 +1,7 @@
 # SolarCalc — Spécification Scientifique du Moteur de Calcul (`CALCULATION-ENGINE.md`)
 
 > Date : 2026-12-06  
-> Version moteur cible : **v2.0.1** (`App\Engine\Support\EngineVersion`)
+> Version moteur cible : **v2.0.2** (`App\Engine\Support\EngineVersion`)
 
 ---
 
@@ -32,6 +32,8 @@ Chaque moteur sous `app/Engine/` est **100 % pur PHP** (zéro dépendance Larave
 - Performance Ratio composite : $PR = (1 - l_T)(1 - l_{sal})(1 - l_{omb})(1 - l_{mis})(1 - l_{DC}) \cdot \eta_{ond} \cdot \eta_{bat} \cdot f_{orient}$
 - Puissance crête requise : $P_{PV,req} = \frac{E_{j} \cdot c_{couv}}{HSP \cdot PR}$ [Wc]
 - Nombre de panneaux : $N_{pv} = \lceil P_{PV,req} / P_{panneau} \rceil$
+- Production annuelle : $E_{an} = P_{inst} \cdot PR \cdot \sum_{m=1}^{12} HSP_m \cdot j_m$ si les 12 HSP mensuelles du site sont connues, sinon $P_{inst} \cdot PR \cdot HSP \cdot 365$. Elles n'influencent jamais $N_{pv}$, dimensionné sur la HSP retenue (mois le plus faible).
+- Rentabilité (`FinancialAnalysisEngine`) : avec ces valeurs, l'énergie valorisée est limitée chaque mois à la consommation ; l'excédent n'est pas compté.
 - **Limites** : modèle énergétique global à HSP moyenne ; une simulation 8 760 h horaire (module Simulation) ou un logiciel d'ombrage 3D reste nécessaire pour sites à masques complexes.
 
 ### 2.3 Dimensionnement batteries (`BatterySizingEngine`)

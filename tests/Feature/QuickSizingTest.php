@@ -204,6 +204,18 @@ class QuickSizingTest extends TestCase
             ->where('sizingSolar.hsp', 5.12)
             ->where('sizingSolar.source', self::WORST_SOURCE));
 
+        // La production annuelle suit la vraie moyenne, sans panneau en plus ; la rentabilité la reprend.
+        $annual = $pv->outputs_json['installed_pv_wp'] * $pv->outputs_json['performance_ratio'] * 5.7174 * 0.365;
+        $this->assertEqualsWithDelta($annual, $pv->outputs_json['estimated_annual_production_kwh'], $annual * 0.001);
+        $worstOnly = $this->postJson('/quick-sizing/preview', ['hsp_monthly' => null] + $payload)->json('pv');
+        $this->assertSame($worstOnly['required_panels'], $pv->outputs_json['panel_count']);
+        $preview = $this->postJson('/quick-sizing/preview', $payload)->json();
+        $this->assertGreaterThan($worstOnly['annual_production_kwh'] * 1.1, $preview['pv']['annual_production_kwh']);
+        $fin = CalculationRun::where('building_id', $building->id)->where('module_type', 'financial_analysis')->firstOrFail();
+        $this->assertEqualsWithDelta($preview['pv']['annual_production_kwh'], $fin->inputs_json['annual_pv_production_kwh'], 0.1);
+        $this->assertEqualsWithDelta($preview['financial']['net_gain'], $fin->outputs_json['net_gain'], 0.5);
+        $this->assertLessThanOrEqual($fin->outputs_json['annual_consumption_kwh'], $fin->outputs_json['cashflows'][0]['solar_kwh']);
+
         $simulate = function (string $horizon) use ($project, $building): CalculationRun {
             $this->post("/projects/{$project->id}/buildings/{$building->id}/simulation/run", ['horizon' => $horizon, 'initial_soc_pct' => 70])
                 ->assertSessionHasNoErrors();
