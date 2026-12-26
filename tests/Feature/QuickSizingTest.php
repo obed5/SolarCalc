@@ -180,6 +180,63 @@ class QuickSizingTest extends TestCase
         $this->assertSame('Famille Kasongo — Lubumbashi', Project::firstOrFail()->name);
     }
 
+    /** Lubumbashi, NASA POWER 2001-2025. */
+    private const MONTHLY = [5.1274, 5.2634, 5.4751, 5.6438, 5.7391, 5.5584, 5.6981, 6.101, 6.4915, 6.4498, 5.8423, 5.2058];
+
+    private const WORST_SOURCE = 'NASA POWER 2001-2025, Lubumbashi, mois le plus faible (janvier)';
+
+    public function test_city_sunshine_keeps_the_annual_mean_and_simulates_month_by_month(): void
+    {
+        $user = $this->user(RolePermissions::ROLE_ENGINEER);
+        $payload = ['hsp_hours_per_day' => 5.12, 'hsp_monthly' => self::MONTHLY, 'solar_data_source' => self::WORST_SOURCE] + $this->payload();
+        $this->actingAs($user)->post('/quick-sizing', $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+        $project = Project::where('organization_id', $user->organization_id)->firstOrFail();
+        $building = $project->buildings()->firstOrFail();
+        $this->assertSame(5.71, $project->site_hsp_annual);
+        $this->assertSame('NASA POWER 2001-2025, Lubumbashi, moyenne annuelle', $project->solar_data_source);
+        $this->assertEqualsWithDelta(self::MONTHLY, $project->site_hsp_monthly_json, 0.0001);
+
+        // Le nombre de panneaux reste calculé sur le mois le plus faible, y compris dans l'étude détaillée.
+        $pv = CalculationRun::where('building_id', $building->id)->where('module_type', 'pv_sizing')->firstOrFail();
+        $this->assertEqualsWithDelta(5.12, $pv->inputs_json['hsp_hours_per_day'], 0.0001);
+        $this->get("/projects/{$project->id}/buildings/{$building->id}/solar")->assertInertia(fn ($page) => $page
+            ->where('sizingSolar.hsp', 5.12)
+            ->where('sizingSolar.source', self::WORST_SOURCE));
+
+        $simulate = function (string $horizon) use ($project, $building): CalculationRun {
+            $this->post("/projects/{$project->id}/buildings/{$building->id}/simulation/run", ['horizon' => $horizon, 'initial_soc_pct' => 70])
+                ->assertSessionHasNoErrors();
+
+            return CalculationRun::where('building_id', $building->id)->where('module_type', 'hourly_simulation')->latest('id')->firstOrFail();
+        };
+
+        $year = $simulate('8760h');
+        $kwp = $year->inputs_json['installed_pv_wp'] / 1000;
+        $pr = $year->inputs_json['performance_ratio'];
+        $summary = $year->outputs_json['monthly_summary'];
+        $this->assertEqualsWithDelta($kwp * $pr * self::MONTHLY[0] * 31, $summary[0]['pv_kwh'], 1.0);
+        $this->assertEqualsWithDelta($kwp * $pr * self::MONTHLY[8] * 30, $summary[8]['pv_kwh'], 1.0);
+        $this->assertContains('MONTHLY_HSP', array_column($year->assumptions_json, 'code'));
+
+        $day = $simulate('24h');
+        $this->assertEqualsWithDelta(5.12, $day->inputs_json['hsp_hours_per_day'], 0.0001);
+    }
+
+    public function test_hand_typed_sunshine_drops_monthly_values_of_the_city(): void
+    {
+        $user = $this->user(RolePermissions::ROLE_ENGINEER);
+        $payload = ['hsp_hours_per_day' => 4.5, 'hsp_monthly' => self::MONTHLY] + $this->payload();
+        $this->actingAs($user)->post('/quick-sizing', $payload)->assertSessionHasNoErrors();
+
+        $project = Project::where('organization_id', $user->organization_id)->firstOrFail();
+        $this->assertSame(4.5, $project->site_hsp_annual);
+        $this->assertNull($project->site_hsp_monthly_json);
+
+        $this->postJson('/quick-sizing/preview', ['hsp_monthly' => [5, 5]] + $this->payload())
+            ->assertJsonValidationErrors('hsp_monthly');
+    }
+
     public function test_store_creates_project_studies_and_a_consistent_quotation(): void
     {
         $user = $this->user(RolePermissions::ROLE_ENGINEER);

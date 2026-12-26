@@ -34,10 +34,10 @@ export function worstMonth(city: City): { hsp: number; month: string } {
 /** « worst_month » : dimensionnement prudent ; « annual » : fiche projet. */
 export type HspBasis = 'worst_month' | 'annual';
 
-type Slot = 'hsp' | 'source' | 'tempMin' | 'tempMax' | 'latitude' | 'longitude' | 'altitude';
+type Slot = 'hsp' | 'monthly' | 'source' | 'tempMin' | 'tempMax' | 'latitude' | 'longitude' | 'altitude';
 
 /** Valeurs proposées, sous forme de texte de champ ; vide = rien de fiable à proposer. */
-export function cityProposal(name: string, basis: HspBasis): Record<Slot, string> | null {
+export function cityProposal(name: string, basis: HspBasis): (Record<Exclude<Slot, 'monthly'>, string> & { monthly: number[] }) | null {
     const city = findCity(name);
     if (!city) return null;
     const worst = worstMonth(city);
@@ -47,6 +47,7 @@ export function cityProposal(name: string, basis: HspBasis): Record<Slot, string
 
     return {
         hsp: down(basis === 'annual' ? city.hsp_annual : worst.hsp, 0.01),
+        monthly: city.hsp_monthly,
         source: `${data.source} ${data.period}, ${city.name}, ${basis === 'annual' ? 'moyenne annuelle' : `mois le plus faible (${worst.month})`}`,
         tempMin: city.temp_min_c === null ? '' : down(city.temp_min_c, 0.5),
         tempMax: city.temp_max_c === null ? '' : up(city.temp_max_c, 0.5),
@@ -69,12 +70,12 @@ export function changeCity<T extends { city: string; country: string }>(form: T,
     const next: Record<string, unknown> = { ...form, city, country: findCity(city)?.country ?? form.country };
     const free = (slot: Slot) => {
         const value = String(form[fields[slot] as keyof T] ?? '');
-        return value === '' || value === before?.[slot];
+        return value === '' || value === String(before?.[slot]);
     };
 
     for (const slot of Object.keys(fields) as Slot[]) {
-        // La source décrit la HSP : elle ne la suit que si la HSP est elle aussi proposée.
-        if (free(slot) && (slot !== 'source' || free('hsp'))) next[fields[slot] as string] = after?.[slot] ?? '';
+        // La source et les 12 mois décrivent la HSP : ils ne sont proposés qu'avec elle.
+        if (free(slot) && ((slot !== 'source' && slot !== 'monthly') || free('hsp'))) next[fields[slot] as string] = after?.[slot] ?? '';
     }
     return next as T;
 }
@@ -90,10 +91,11 @@ export function applyCity<T extends { city: string }>(form: T, fields: SolarFiel
     return next as T;
 }
 
-/** Une HSP retouchée à la main ne peut plus être attribuée à la source proposée. */
+/** Une HSP retouchée à la main n'est plus décrite par la source proposée ni par les 12 valeurs mensuelles. */
 export function changeHsp<T extends { city: string }>(form: T, hsp: string, fields: SolarFields<T>, basis: HspBasis): T {
     const proposal = cityProposal(form.city, basis);
     const next: Record<string, unknown> = { ...form, [fields.hsp]: hsp };
+    if (fields.monthly && Number(hsp) !== Number(form[fields.hsp])) next[fields.monthly] = '';
     if (proposal && String(form[fields.source]) === proposal.source && Number(hsp) !== Number(proposal.hsp)) next[fields.source] = '';
     return next as T;
 }

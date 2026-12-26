@@ -67,6 +67,7 @@ interface ProjectShowProps {
 
 const SOLAR_FIELDS = {
     hsp: 'site_hsp_annual',
+    monthly: 'site_hsp_monthly_json',
     source: 'solar_data_source',
     tempMin: 'site_temp_min_c',
     tempMax: 'site_temp_max_c',
@@ -98,6 +99,7 @@ export default function ProjectShow({ project, recentRuns = [], clients, normPro
         longitude: project.longitude !== null ? String(project.longitude) : '',
         altitude_m: project.altitude_m !== null ? String(project.altitude_m) : '',
         site_hsp_annual: project.site_hsp_annual !== null ? String(project.site_hsp_annual) : '',
+        site_hsp_monthly_json: project.site_hsp_monthly_json ?? ('' as number[] | ''),
         site_temp_min_c: project.site_temp_min_c !== null ? String(project.site_temp_min_c) : '',
         site_temp_max_c: project.site_temp_max_c !== null ? String(project.site_temp_max_c) : '',
         solar_data_source: project.solar_data_source ?? '',

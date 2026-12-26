@@ -78,6 +78,12 @@ final class HourlySimulationEngine
                 'SEASONAL_MODULATION_ESTIMATE',
                 'HSP mensuelles détaillées absentes : modulation saisonnière douce (±5%) appliquée autour de la HSP annuelle sur 8 760 h.'
             );
+        } elseif ($isAnnual) {
+            $issues->addAssumption('MONTHLY_HSP', 'HSP mensuelles du site appliquées mois par mois sur 8 760 h.');
+        } elseif ($input->monthlyHsp !== null) {
+            $issues->addAssumption('WORST_MONTH_DAY', sprintf(
+                'Journée type du mois le moins ensoleillé (HSP %s h/j).', number_format($input->hspHoursPerDay, 2, ',', ' ')
+            ));
         }
 
         $batCapWh = max(0.0, $input->batteryCapacityWh);
@@ -302,6 +308,7 @@ final class HourlySimulationEngine
                 'horizon' => $input->horizon,
                 'installed_pv_wp' => $input->installedPvWp,
                 'hsp_hours_per_day' => $input->hspHoursPerDay,
+                'monthly_hsp' => $isAnnual ? $input->monthlyHsp : null,
                 'performance_ratio' => $input->performanceRatio,
                 'battery_capacity_wh' => $input->batteryCapacityWh,
                 'battery_dod_pct' => $input->batteryDodPct,

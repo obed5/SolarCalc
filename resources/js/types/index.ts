@@ -145,6 +145,7 @@ export interface Project {
     longitude: number | null;
     altitude_m: number | null;
     site_hsp_annual: number | null;
+    site_hsp_monthly_json: number[] | null;
     site_temp_min_c: number | null;
     site_temp_max_c: number | null;
     solar_data_source: string | null;

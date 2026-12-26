@@ -10,6 +10,7 @@ use App\Domains\Buildings\Models\Building;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\Projects\Models\Client;
 use App\Domains\Projects\Services\ProjectService;
+use App\Domains\Projects\Support\SiteSolar;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Services\QuotationService;
 use App\Engine\Compatibility\DTO\CompatibilityInput;
@@ -71,6 +72,7 @@ class QuickSizingService
             'usage_type' => ['required', Rule::in(['residential', 'commercial', 'industrial', 'healthcare', 'agricultural', 'other'])],
             'hsp_hours_per_day' => ['required', 'numeric', 'between:0.5,10'],
             'solar_data_source' => ['nullable', 'string', 'max:255'],
+            ...SiteSolar::monthlyRules('hsp_monthly'),
             'site_temp_min_c' => ['required', 'numeric', 'between:-40,40'],
             'site_temp_max_c' => ['required', 'numeric', 'between:0,60', 'gt:site_temp_min_c'],
 
@@ -423,10 +425,13 @@ class QuickSizingService
                 'status' => 'quoted',
                 'country' => $data['country'],
                 'city' => $data['city'],
-                'site_hsp_annual' => (float) $data['hsp_hours_per_day'],
+                ...SiteSolar::fromWorstMonth(
+                    (float) $data['hsp_hours_per_day'],
+                    $data['hsp_monthly'] ?? null,
+                    $data['solar_data_source'] ?? 'Saisie terrain (mode rapide)',
+                ),
                 'site_temp_min_c' => (float) $data['site_temp_min_c'],
                 'site_temp_max_c' => (float) $data['site_temp_max_c'],
-                'solar_data_source' => $data['solar_data_source'] ?? 'Saisie terrain (mode rapide)',
             ], $actor);
 
             $building = Building::create([

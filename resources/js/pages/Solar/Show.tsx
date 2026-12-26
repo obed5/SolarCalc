@@ -32,6 +32,8 @@ import {
 interface SolarShowProps {
     project: Project;
     building: Building;
+    /** HSP de dimensionnement : mois le plus faible s'il est connu, sinon la valeur du projet. */
+    sizingSolar: { hsp: number | null; source: string | null };
     initialTab?: string;
     energyRun: CalculationRun | null;
     pvRun: CalculationRun | null;
@@ -73,6 +75,7 @@ export default function SolarShow({
     inverters,
     financialRun = null,
     financialDefaults,
+    sizingSolar,
 }: SolarShowProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const canRun = hasPermission(auth.user?.permissions, 'studies.run');
@@ -82,8 +85,8 @@ export default function SolarShow({
 
     const pvForm = useForm({
         panel_id: panels[0]?.id ? String(panels[0].id) : '',
-        hsp_hours_per_day: project.site_hsp_annual !== null ? String(project.site_hsp_annual) : '',
-        solar_data_source: project.solar_data_source ?? '',
+        hsp_hours_per_day: sizingSolar.hsp !== null ? String(sizingSolar.hsp) : '',
+        solar_data_source: sizingSolar.source ?? '',
         coverage_target_pct: '100',
         temperature_loss_pct: '8',
         shading_loss_pct: String(building.shading_loss_pct ?? 0),

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyCity, changeCity, changeHsp, CITIES, cityProposal, citySummary, worstMonth } from '../citySolar';
 
-const FIELDS = { hsp: 'hsp', source: 'source', tempMin: 'tmin', tempMax: 'tmax' } as const;
-const empty = { city: '', country: 'RD Congo', hsp: '', source: '', tmin: '', tmax: '' };
+const FIELDS = { hsp: 'hsp', monthly: 'months', source: 'source', tempMin: 'tmin', tempMax: 'tmax' } as const;
+const empty = { city: '', country: 'RD Congo', hsp: '', months: '' as number[] | '', source: '', tmin: '', tmax: '' };
 
 describe('ensoleillement par ville (lib/citySolar.ts)', () => {
     it('contient des données plausibles et complètes pour chaque ville', () => {
@@ -32,15 +32,17 @@ describe('ensoleillement par ville (lib/citySolar.ts)', () => {
     it('remplit, suit le changement de ville et s’efface pour une ville inconnue', () => {
         const a = changeCity(empty, 'Lubumbashi', FIELDS, 'worst_month');
         expect(a).toMatchObject({ hsp: '5.12', tmin: '4.5' });
+        expect(a.months).toHaveLength(12);
         const b = changeCity(a, 'Lusaka', FIELDS, 'worst_month');
         expect(b).toMatchObject({ country: 'Zambie', hsp: '4.86' });
-        expect(changeCity(b, 'Autre village', FIELDS, 'worst_month')).toMatchObject({ hsp: '', source: '', tmin: '', country: 'Zambie' });
+        expect(b.months).not.toEqual(a.months);
+        expect(changeCity(b, 'Autre village', FIELDS, 'worst_month')).toMatchObject({ hsp: '', months: '', source: '', tmin: '', country: 'Zambie' });
     });
 
     it('ne touche jamais une valeur saisie et ne l’attribue pas à la NASA', () => {
         const typed = changeHsp(changeCity(empty, 'Lubumbashi', FIELDS, 'worst_month'), '4.8', FIELDS, 'worst_month');
-        expect(typed).toMatchObject({ hsp: '4.8', source: '' });
-        expect(changeCity(typed, 'Kolwezi', FIELDS, 'worst_month')).toMatchObject({ hsp: '4.8', source: '', tmin: '6.5' });
+        expect(typed).toMatchObject({ hsp: '4.8', months: '', source: '' });
+        expect(changeCity(typed, 'Kolwezi', FIELDS, 'worst_month')).toMatchObject({ hsp: '4.8', months: '', source: '', tmin: '6.5' });
         expect(applyCity(typed, FIELDS, 'worst_month').hsp).toBe('5.12');
         const own = { ...empty, hsp: '5', source: 'Station météo' };
         expect(changeCity(own, 'Kolwezi', FIELDS, 'worst_month')).toMatchObject({ hsp: '5', source: 'Station météo' });

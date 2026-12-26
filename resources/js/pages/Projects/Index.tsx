@@ -32,6 +32,7 @@ interface ProjectsIndexProps {
 
 const SOLAR_FIELDS = {
     hsp: 'site_hsp_annual',
+    monthly: 'site_hsp_monthly_json',
     source: 'solar_data_source',
     tempMin: 'site_temp_min_c',
     tempMax: 'site_temp_max_c',
@@ -63,6 +64,7 @@ export default function ProjectsIndex({ projects, clients, normProfiles, filters
         longitude: '',
         altitude_m: '',
         site_hsp_annual: '',
+        site_hsp_monthly_json: '' as number[] | '',
         site_temp_min_c: '',
         site_temp_max_c: '',
         solar_data_source: '',

@@ -92,6 +92,7 @@ const fieldOf = (key: string) => key.split('.')[0];
 
 const SOLAR_FIELDS = {
     hsp: 'hsp_hours_per_day',
+    monthly: 'hsp_monthly',
     source: 'solar_data_source',
     tempMin: 'site_temp_min_c',
     tempMax: 'site_temp_max_c',
@@ -131,6 +132,7 @@ export default function QuickSizingCreate({
         country: 'RD Congo',
         usage_type: 'residential',
         hsp_hours_per_day: '',
+        hsp_monthly: '' as number[] | '',
         solar_data_source: '',
         site_temp_min_c: '',
         site_temp_max_c: '',

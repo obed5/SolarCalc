@@ -6,6 +6,7 @@ namespace App\Domains\Projects\Requests;
 
 use App\Domains\Administration\Models\NormProfile;
 use App\Domains\Projects\Models\Client;
+use App\Domains\Projects\Support\SiteSolar;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -56,6 +57,7 @@ class ProjectRequest extends FormRequest
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'altitude_m' => ['nullable', 'numeric', 'between:-500,6000'],
             'site_hsp_annual' => ['nullable', 'numeric', 'between:0.5,10.0'],
+            ...SiteSolar::monthlyRules('site_hsp_monthly_json'),
             'site_temp_min_c' => ['nullable', 'numeric', 'between:-50,50'],
             'site_temp_max_c' => ['nullable', 'numeric', 'between:-20,70', 'gte:site_temp_min_c'],
             'solar_data_source' => ['nullable', 'required_with:site_hsp_annual', 'string', 'max:255'],

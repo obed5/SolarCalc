@@ -6,6 +6,7 @@ namespace App\Domains\Simulation\Controllers;
 
 use App\Domains\Buildings\Models\Building;
 use App\Domains\Projects\Models\Project;
+use App\Domains\Projects\Support\SiteSolar;
 use App\Domains\SolarSizing\Services\StudyRunnerService;
 use App\Engine\Simulation\DTO\HourlySimulationInput;
 use App\Engine\Simulation\HourlySimulationEngine;
@@ -66,7 +67,10 @@ class SimulationController extends Controller
             ? (float) $pvRun->outputs_json['performance_ratio']
             : 0.78;
 
-        $hsp = $project->site_hsp_annual ? (float) $project->site_hsp_annual : null;
+        $annualHsp = $project->site_hsp_annual ? (float) $project->site_hsp_annual : null;
+        $monthlyHsp = SiteSolar::matchesAnnual($project->site_hsp_monthly_json, $annualHsp) ? $project->site_hsp_monthly_json : null;
+        // Journée type : celle du mois le plus faible, sur laquelle l'installation est dimensionnée.
+        $hsp = $data['horizon'] === '24h' ? SiteSolar::forSizing($project)['hsp'] : $annualHsp;
 
         $batCapWh = isset($batteryRun?->outputs_json['installed_energy_kwh'])
             ? (float) $batteryRun->outputs_json['installed_energy_kwh'] * 1000.0
@@ -97,7 +101,7 @@ class SimulationController extends Controller
             batteryMaxDischargePowerW: $maxDisW,
             initialSocPct: (float) $data['initial_soc_pct'],
             hasGridOrGenBackup: (bool) ($data['has_grid_or_gen_backup'] ?? ($building->system_type !== 'off_grid')),
-            monthlyHsp: $project->site_hsp_monthly_json,
+            monthlyHsp: $monthlyHsp,
         ));
 
         $normData = $this->runner->resolveNormProfileData($building);

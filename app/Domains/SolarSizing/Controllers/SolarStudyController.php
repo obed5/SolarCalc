@@ -7,6 +7,7 @@ namespace App\Domains\SolarSizing\Controllers;
 use App\Domains\Buildings\Models\Building;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\Projects\Models\Project;
+use App\Domains\Projects\Support\SiteSolar;
 use App\Domains\SolarSizing\Services\FinancialAnalysisService;
 use App\Domains\SolarSizing\Services\StudyRunnerService;
 use App\Engine\Finance\FinancialAnalysisEngine;
@@ -66,6 +67,8 @@ class SolarStudyController extends Controller
         return Inertia::render('Solar/Show', [
             'project' => $project->load(['client:id,name', 'normProfile']),
             'building' => $building,
+            // Le champ PV se dimensionne sur le mois le plus faible quand il est connu.
+            'sizingSolar' => SiteSolar::forSizing($project),
             'initialTab' => $request->string('tab')->toString() ?: 'pv',
             'energyRun' => $this->runner->latestRun($building, 'energy_balance'),
             'pvRun' => $this->runner->latestRun($building, 'pv_sizing'),
@@ -112,11 +115,10 @@ class SolarStudyController extends Controller
             ? (float) $data['daily_energy_wh']
             : ($energyRun?->outputs_json['daily_energy_wh'] ?? null);
 
-        $hsp = isset($data['hsp_hours_per_day'])
-            ? (float) $data['hsp_hours_per_day']
-            : ($project->site_hsp_annual ? (float) $project->site_hsp_annual : null);
+        $sizing = SiteSolar::forSizing($project);
+        $hsp = isset($data['hsp_hours_per_day']) ? (float) $data['hsp_hours_per_day'] : $sizing['hsp'];
 
-        $source = $data['solar_data_source'] ?? $project->solar_data_source;
+        $source = $data['solar_data_source'] ?? $sizing['source'];
 
         $result = $this->pvEngine->calculate(new PvSizingInput(
             dailyEnergyWh: $dailyEnergyWh !== null ? (float) $dailyEnergyWh : null,
