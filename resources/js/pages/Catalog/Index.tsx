@@ -63,7 +63,10 @@ const SHEET_META: Record<SheetFilter, { label: string; help: string; tone: Seman
     no_price: { label: 'Sans prix', help: 'Compté à 0 USD dans les devis.', tone: 'warning' },
 };
 
-const specNames = (keys: string[]) => keys.map((k) => EQUIPMENT_SPEC_LABELS[k] ?? k).join(', ');
+/** Pour une batterie, « efficiency_pct » est le rendement aller-retour. */
+const specLabel = (key: string, category: EquipmentItem['category']) =>
+    EQUIPMENT_SPEC_LABELS[category === 'battery' && key === 'efficiency_pct' ? 'round_trip_efficiency_pct' : key] ?? key;
+const specNames = (keys: string[], category: EquipmentItem['category']) => keys.map((k) => specLabel(k, category)).join(', ');
 
 const categoryLabels: Record<EquipmentItem['category'], string> = {
     pv_panel: 'Panneau PV',
@@ -419,7 +422,8 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
                                                             : `Manque : ${specNames(
                                                                   item.readiness.status === 'blocked'
                                                                       ? item.readiness.missing_required
-                                                                      : item.readiness.missing_advised
+                                                                      : item.readiness.missing_advised,
+                                                                  item.category
                                                               )}`}
                                                     </span>
                                                 </div>
@@ -595,11 +599,11 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
                                         {editing.readiness.status === 'no_pv_input'
                                             ? 'Seulement si l’appareil a une entrée solaire : '
                                             : 'Indispensable au calcul : '}
-                                        {specNames(editing.readiness.missing_required)}.
+                                        {specNames(editing.readiness.missing_required, editing.category)}.
                                     </p>
                                 )}
                                 {editing.readiness.missing_advised.length > 0 && (
-                                    <p>Utile pour des contrôles complets : {specNames(editing.readiness.missing_advised)}.</p>
+                                    <p>Utile pour des contrôles complets : {specNames(editing.readiness.missing_advised, editing.category)}.</p>
                                 )}
                                 <p>Laissez vide ce que vous ne connaissez pas.</p>
                             </AlertBanner>
@@ -608,7 +612,7 @@ export default function CatalogIndex({ items, filters, sheets, canExport }: Cata
                             {Object.entries(form.data.specs_json).map(([key, val]) => (
                                 <InputField
                                     key={key}
-                                    label={EQUIPMENT_SPEC_LABELS[form.data.category === 'battery' && key === 'efficiency_pct' ? 'round_trip_efficiency_pct' : key] ?? key}
+                                    label={specLabel(key, form.data.category)}
                                     hint={TERMS[key]}
                                     value={String(val ?? '')}
                                     onChange={(e) => updateSpec(key, e.target.value)}
