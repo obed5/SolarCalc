@@ -148,7 +148,10 @@ Cron (`sudo crontab -u www-data -e`) :
 ## 7. Stratégie de Sauvegarde & Restauration MySQL
 
 ### Sauvegarde
-- Depuis l'interface **Administration → Sauvegardes MySQL** (`super_admin`), SolarCalc génère une archive `.zip` contenant un dump `--single-transaction` + empreinte **SHA-256** dans `storage/app/private/backups/`.
+- Depuis l'interface **Administration → Sauvegardes MySQL** (`super_admin`), SolarCalc génère une archive `.zip` contenant un dump `--single-transaction` + empreinte **SHA-256** dans `storage/app/private/backups/`. L'archive contient aussi les fichiers importés (plans, fiches techniques, logo, rapports) dans `fichiers/`.
+- **Automatique** : le cron du §6 lance `php artisan app:backup` chaque nuit à 01:30. Les sauvegardes automatiques de plus de `SOLARCALC_BACKUP_KEEP_DAYS` jours (30) sont supprimées, les 7 dernières réussies sont toujours gardées et les sauvegardes manuelles ne sont jamais supprimées.
+- **Copie sur un autre disque** : renseigner `SOLARCALC_BACKUP_COPY_PATH` (disque monté ou partage) ; la copie est vérifiée par empreinte.
+- **PC Windows** : `scripts/planifier-sauvegarde.ps1` crée la tâche planifiée.
 - En complément, planifier une sauvegarde nocturne hors-site (S3 / Backblaze / serveur distant) par cron système :
   ```bash
   mysqldump --single-transaction --routines --triggers -u solarcalc_app -p solarcalc | gzip > /var/backups/solarcalc_$(date +%F).sql.gz
@@ -160,6 +163,8 @@ Cron (`sudo crontab -u www-data -e`) :
 sha256sum solarcalc_backup_YYYYMMDD_HHMMSS.zip
 unzip solarcalc_backup_YYYYMMDD_HHMMSS.zip
 mysql -u solarcalc_app -p solarcalc < solarcalc_YYYYMMDD_HHMMSS.sql
+# Remettre les fichiers importés
+cp -r fichiers/. storage/app/private/
 ```
 
 ---

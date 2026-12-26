@@ -6,6 +6,7 @@ namespace App\Domains\Administration\Services;
 
 use App\Domains\Administration\Models\BackupRecord;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
@@ -13,18 +14,26 @@ use ZipArchive;
 
 class BackupService
 {
+    /** Préfixe des archives automatiques : elles seules sont supprimées avec le temps. */
+    public const AUTO_PREFIX = 'backups/solarcalc_auto_';
+
+    /** Nombre de sauvegardes automatiques réussies toujours conservées, même anciennes. */
+    public const MIN_KEPT = 7;
+
+    private const COPY_FAILED = 'copie externe échouée';
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
     ) {}
 
-    public function createMysqlBackup(User $actor, ?string $notes = null): BackupRecord
+    public function createMysqlBackup(?User $actor, ?string $notes = null, bool $automatic = false): BackupRecord
     {
         $timestamp = now()->format('Ymd_His');
-        $relativeZip = "backups/solarcalc_backup_{$timestamp}.zip";
+        $relativeZip = ($automatic ? self::AUTO_PREFIX : 'backups/solarcalc_backup_')."{$timestamp}.zip";
 
         $record = BackupRecord::create([
-            'organization_id' => $actor->organization_id,
-            'initiated_by' => $actor->id,
+            'organization_id' => $actor?->organization_id,
+            'initiated_by' => $actor?->id,
             'disk' => 'local',
             'file_path' => $relativeZip,
             'status' => 'pending',
@@ -55,13 +64,19 @@ class BackupService
                 '--single-transaction',
                 '--routines',
                 '--triggers',
+                '--no-tablespaces',
+                '--default-character-set=utf8mb4',
                 '--result-file='.$tmpSqlPath,
                 $dbName,
             ];
 
-            $env = $dbPass !== '' ? ['MYSQL_PWD' => $dbPass] : null;
+            $env = $dbPass !== '' ? ['MYSQL_PWD' => $dbPass] : [];
+            if (PHP_OS_FAMILY === 'Windows') {
+                // Sans SystemRoot (souvent absent sous le serveur web), Windows refuse d'ouvrir la connexion (erreur 10106).
+                $env['SystemRoot'] = getenv('SystemRoot') ?: ($_SERVER['SystemRoot'] ?? 'C:\\Windows');
+            }
             $process = new Process($args, null, $env);
-            $process->setTimeout(120);
+            $process->setTimeout(600);
             $process->run();
 
             if (! $process->isSuccessful() || ! is_file($tmpSqlPath)) {
@@ -72,12 +87,24 @@ class BackupService
                 throw new \RuntimeException('L\'exécution de mysqldump a échoué. Consultez les journaux serveur.');
             }
 
+            if (! $this->dumpIsComplete($tmpSqlPath)) {
+                throw new \RuntimeException('Le fichier produit par mysqldump est incomplet.');
+            }
+
             $zip = new ZipArchive();
             if ($zip->open($zipFullPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
                 throw new \RuntimeException('Impossible de créer l\'archive ZIP de sauvegarde.');
             }
             $zip->addFile($tmpSqlPath, "solarcalc_{$timestamp}.sql");
-            $zip->close();
+            // Fichiers importés (plans, fiches techniques, logo, rapports) : absents de la base.
+            foreach (Storage::disk('local')->allFiles() as $file) {
+                if (! str_starts_with($file, 'backups/') && basename($file) !== '.gitignore') {
+                    $zip->addFile(Storage::disk('local')->path($file), 'fichiers/'.$file);
+                }
+            }
+            if (! $zip->close()) {
+                throw new \RuntimeException('L\'archive ZIP de sauvegarde n\'a pas pu être écrite.');
+            }
             @unlink($tmpSqlPath);
             $tmpSqlPath = null;
 
@@ -90,6 +117,7 @@ class BackupService
                 'status' => 'completed',
                 'completed_at' => now(),
             ]);
+            $this->copyOffDisk($record, $zipFullPath, $sha256);
 
             $this->activityLogger->log(
                 action: 'backup.completed',
@@ -110,5 +138,80 @@ class BackupService
         }
 
         return $record->refresh();
+    }
+
+    public function lastAutomatic(): ?BackupRecord
+    {
+        return $this->automatic()->where('status', 'completed')->latest('created_at')->latest('id')->first();
+    }
+
+    public function copyFailed(BackupRecord $record): bool
+    {
+        return str_contains((string) $record->notes, self::COPY_FAILED);
+    }
+
+    /** Supprime les sauvegardes automatiques trop anciennes ; les sauvegardes manuelles ne sont jamais touchées. */
+    public function pruneAutomatic(): int
+    {
+        $kept = $this->automatic()->where('status', 'completed')
+            ->latest('created_at')->latest('id')->limit(self::MIN_KEPT)->pluck('id');
+        $old = $this->automatic()->whereNotIn('id', $kept)
+            ->where('created_at', '<', now()->subDays(max(1, (int) config('solarcalc.backup_keep_days', 30))))
+            ->get();
+
+        foreach ($old as $record) {
+            Storage::disk('local')->delete($record->file_path);
+            $copy = $this->copyPath($record);
+            if ($copy !== null && is_file($copy)) {
+                @unlink($copy);
+            }
+            $record->delete();
+        }
+
+        return $old->count();
+    }
+
+    /** @return Builder<BackupRecord> */
+    private function automatic(): Builder
+    {
+        return BackupRecord::query()->whereLike('file_path', str_replace('_', '\\_', self::AUTO_PREFIX).'%');
+    }
+
+    private function copyPath(BackupRecord $record): ?string
+    {
+        $dir = trim((string) config('solarcalc.backup_copy_path'));
+
+        return $dir === '' ? null : rtrim($dir, '/\\').DIRECTORY_SEPARATOR.basename($record->file_path);
+    }
+
+    /** Copie l'archive vers un autre disque et vérifie son empreinte. Un échec est signalé sans perdre l'original. */
+    private function copyOffDisk(BackupRecord $record, string $zipFullPath, ?string $sha256): void
+    {
+        $target = $this->copyPath($record);
+        if ($target === null) {
+            return;
+        }
+
+        $ok = (is_dir(dirname($target)) || @mkdir(dirname($target), 0700, true))
+            && @copy($zipFullPath, $target)
+            && hash_file('sha256', $target) === $sha256;
+
+        if (! $ok) {
+            Log::error('SolarCalc backup copy failed', ['target' => $target]);
+        }
+        $record->update(['notes' => $record->notes.' · '.($ok ? 'copie externe vérifiée' : self::COPY_FAILED)]);
+    }
+
+    private function dumpIsComplete(string $path): bool
+    {
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            return false;
+        }
+        fseek($handle, -min(200, (int) filesize($path)), SEEK_END);
+        $tail = (string) stream_get_contents($handle);
+        fclose($handle);
+
+        return str_contains($tail, '-- Dump completed');
     }
 }

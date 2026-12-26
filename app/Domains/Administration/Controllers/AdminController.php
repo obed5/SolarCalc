@@ -58,6 +58,7 @@ class AdminController extends Controller
             'exchangeRates' => $ratesQuery->limit(15)->get(),
             'activityLogs' => $user->can('activity_logs.view') ? $logsQuery->limit(50)->get() : [],
             'backups' => $user->can('backups.manage') ? BackupRecord::with('initiator:id,name')->latest('created_at')->limit(20)->get() : [],
+            'lastAutomaticBackupAt' => $user->can('backups.manage') ? $this->backupService->lastAutomatic()?->created_at : null,
         ]);
     }
 

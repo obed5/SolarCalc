@@ -67,6 +67,7 @@ interface AdminProps {
         notes: string | null;
         created_at: string;
     }>;
+    lastAutomaticBackupAt: string | null;
 }
 
 export default function AdminIndex({
@@ -77,6 +78,7 @@ export default function AdminIndex({
     exchangeRates,
     activityLogs,
     backups,
+    lastAutomaticBackupAt,
 }: AdminProps) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
@@ -84,6 +86,9 @@ export default function AdminIndex({
     const canManageUsers = hasPermission(perms, 'users.manage');
     const canManageNorms = hasPermission(perms, 'norms.manage');
     const canManageBackups = hasPermission(perms, 'backups.manage');
+
+    const backupIsLate =
+        !lastAutomaticBackupAt || Date.now() - new Date(lastAutomaticBackupAt).getTime() > 48 * 3600 * 1000;
 
     const [tab, setTab] = useState<'org' | 'users' | 'norms' | 'logs' | 'backups'>('org');
     const [resetUser, setResetUser] = useState<AdminProps['users'][number] | null>(null);
@@ -634,9 +639,9 @@ export default function AdminIndex({
                 <Card className="p-5" accentTop>
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                         <div>
-                            <h2 className="font-heading text-sm font-semibold text-text">Sauvegardes MySQL (ZIP + SHA-256)</h2>
+                            <h2 className="font-heading text-sm font-semibold text-text">Sauvegardes (base et fichiers)</h2>
                             <p className="text-xs text-muted">
-                                Dump transactionnel <code>--single-transaction</code> compressé et vérifié par empreinte cryptographique.
+                                Archive ZIP de la base et des fichiers importés, avec son empreinte SHA-256.
                             </p>
                         </div>
                         <Button
@@ -645,8 +650,16 @@ export default function AdminIndex({
                             onClick={() => backupForm.post(routeUrl('admin.backups.store'))}
                         >
                             <DatabaseBackup className="h-4 w-4" />
-                            Lancer une sauvegarde MySQL
+                            Lancer une sauvegarde
                         </Button>
+                    </div>
+                    <div className="mt-4">
+                        <AlertBanner tone={backupIsLate ? 'warning' : 'success'}>
+                            {lastAutomaticBackupAt
+                                ? `Dernière sauvegarde automatique réussie : ${formatDateTime(lastAutomaticBackupAt)}.`
+                                : 'Aucune sauvegarde automatique réussie pour le moment.'}
+                            {backupIsLate && ' Vérifiez que la tâche planifiée est active et que MySQL est démarré.'}
+                        </AlertBanner>
                     </div>
                     <div className="mt-4 divide-y divide-border text-xs">
                         {backups.length === 0 ? (
