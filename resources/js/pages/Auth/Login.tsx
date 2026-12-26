@@ -10,7 +10,7 @@ import {
     InputField,
 } from "@/components/ui/Primitives";
 
-export default function Login({ status }: { status?: string }) {
+export default function Login({ status, canRegister = false }: { status?: string; canRegister?: boolean }) {
     const { app, flash } = usePage<SharedPageProps>().props;
     const { data, setData, post, processing, errors } = useForm({
         email: "",
@@ -240,7 +240,7 @@ export default function Login({ status }: { status?: string }) {
                             </Button>
                         </form>
 
-                        <p className="mt-6 text-center text-xs text-muted">
+                        {canRegister && <p className="mt-6 text-center text-xs text-muted">
                             Nouveau bureau d&apos;études ?{" "}
                             <Link
                                 href="/register"
@@ -248,7 +248,7 @@ export default function Login({ status }: { status?: string }) {
                             >
                                 Créer une organisation
                             </Link>
-                        </p>
+                        </p>}
 
                         {app.demo_mode && (
                             <div className="mt-6 border border-border bg-surface-raised p-4">

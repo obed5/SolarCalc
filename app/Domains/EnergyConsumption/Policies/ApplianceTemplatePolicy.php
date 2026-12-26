@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domains\EnergyConsumption\Policies;
 
-use App\Domains\Administration\Support\RolePermissions;
 use App\Domains\EnergyConsumption\Models\ApplianceTemplate;
 use App\Models\User;
 
@@ -28,7 +27,7 @@ class ApplianceTemplatePolicy
         }
 
         if ($template->organization_id === null) {
-            return $user->isSuperAdmin() || $user->hasRole(RolePermissions::ROLE_ADMIN);
+            return $user->managesSharedCatalog();
         }
 
         return $user->belongsToOrganization($template->organization_id);

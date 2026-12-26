@@ -287,7 +287,7 @@ class V2RefonteAndSecurityTest extends TestCase
             ->where('module_type', 'charge_controller')
             ->first();
         $this->assertNotNull($run);
-        $this->assertSame('2.0.0', $run->engine_version);
+        $this->assertSame(\App\Engine\Support\EngineVersion::CURRENT, $run->engine_version);
         $this->assertNotEmpty($run->formulas_json);
 
         // Standalone calculators page + calculations (DC, AC 1~, AC 3~, Unit conversion)

@@ -55,6 +55,7 @@ QUEUE_CONNECTION=database
 CACHE_STORE=database
 
 SOLARCALC_DEMO_MODE=false
+SOLARCALC_ALLOW_REGISTRATION=false
 SOLARCALC_DEFAULT_USD_CDF=2850.00
 SOLARCALC_MYSQLDUMP_BINARY=/usr/bin/mysqldump
 ```
@@ -72,6 +73,9 @@ php artisan migrate --force
 # En production : seeder uniquement les rôles RBAC et normes système (sans données démo)
 php artisan db:seed --class=RolePermissionSeeder --force
 php artisan db:seed --class=NormProfileSeeder --force
+
+# Premier administrateur et son entreprise (l'inscription publique est fermée)
+php artisan app:create-admin
 
 php artisan config:cache
 php artisan route:cache

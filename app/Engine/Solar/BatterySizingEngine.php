@@ -10,6 +10,26 @@ use App\Engine\Support\IssueCollection;
 
 final class BatterySizingEngine
 {
+    /** Écart admis entre la tension nominale du bus et celle du parc (LFP « 48 V » = 51,2 V, soit +6,7 %). */
+    public const BUS_VOLTAGE_TOLERANCE = 0.08;
+
+    /**
+     * Nombre de modules en série pour atteindre le bus, ou null si aucune association ne convient.
+     * L'écart porte sur la tension totale du parc : 1 × 51,2 V, 2 × 25,6 V et 4 × 12,8 V donnent
+     * tous 51,2 V et conviennent à un bus 48 V.
+     */
+    public static function seriesCount(float $busVoltageV, float $unitVoltageV): ?int
+    {
+        if ($busVoltageV <= 0 || $unitVoltageV <= 0) {
+            return null;
+        }
+        $series = (int) round($busVoltageV / $unitVoltageV);
+
+        return $series >= 1 && abs($series * $unitVoltageV - $busVoltageV) / $busVoltageV <= self::BUS_VOLTAGE_TOLERANCE
+            ? $series
+            : null;
+    }
+
     public function calculate(BatterySizingInput $input): EngineResult
     {
         $issues = new IssueCollection();
@@ -80,10 +100,9 @@ final class BatterySizingEngine
         $actualAutonomyDays = $input->autonomyDays;
 
         if ($input->unitVoltageV !== null && $input->unitVoltageV > 0 && $input->unitCapacityAh !== null && $input->unitCapacityAh > 0) {
-            $ratio = $input->busVoltageV / $input->unitVoltageV;
-            $nearestSeries = (int) round($ratio);
+            $nearestSeries = self::seriesCount($input->busVoltageV, $input->unitVoltageV);
 
-            if ($nearestSeries < 1 || abs($ratio - $nearestSeries) > 0.08) {
+            if ($nearestSeries === null) {
                 $issues->addError(
                     'BUS_UNIT_VOLTAGE_MISMATCH',
                     sprintf('La tension bus (%.1f V) n\'est pas un multiple cohérent de la tension module batterie (%.1f V).', $input->busVoltageV, $input->unitVoltageV)

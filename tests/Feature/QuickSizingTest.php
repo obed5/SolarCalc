@@ -117,6 +117,24 @@ class QuickSizingTest extends TestCase
         $this->assertStringNotContainsString('réduire le nombre de panneaux', $messages);
     }
 
+    public function test_51_2_v_battery_is_accepted_on_a_48_v_system(): void
+    {
+        $user = $this->user(RolePermissions::ROLE_ENGINEER);
+        $battery = EquipmentItem::create([
+            'organization_id' => null, 'category' => 'battery', 'manufacturer' => 'AAA', 'model' => 'LFP 51,2 V 100 Ah sans DoD',
+            'source_name' => 'test', 'datasheet_reference' => 'test', 'is_demo' => false, 'is_active' => true, 'unit_price_usd' => 900, 'unit_label' => 'pièce',
+            'specs_json' => ['chemistry' => 'LFP', 'nominal_voltage_v' => 51.2, 'capacity_ah' => 100, 'energy_kwh' => 5.12, 'max_charge_current_a' => 100, 'max_discharge_current_a' => 100],
+        ]);
+
+        $res = $this->actingAs($user)->postJson('/quick-sizing/preview', [...$this->payload(), 'battery_id' => $battery->id, 'dod_pct' => 80])->assertOk();
+        $this->assertGreaterThan(0, $res->json('battery.modules'));
+        $this->assertSame([], collect($res->json('issues'))->where('severity', 'error')->pluck('message')->all());
+
+        // En automatique, une fiche sans DoD ne bloque pas le calcul : un modèle complet est préféré.
+        $auto = $this->actingAs($user)->postJson('/quick-sizing/preview', $this->payload())->assertOk();
+        $this->assertStringNotContainsString('sans DoD', $auto->json('battery.model'));
+    }
+
     public function test_preview_validation_and_permissions(): void
     {
         $user = $this->user(RolePermissions::ROLE_ENGINEER);

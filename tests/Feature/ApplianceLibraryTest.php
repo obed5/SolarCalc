@@ -89,12 +89,15 @@ class ApplianceLibraryTest extends TestCase
             ->put("/appliance-library/{$shared->id}", $this->payload(['name' => $shared->name]))
             ->assertForbidden();
 
-        $this->actingAs($this->user(RolePermissions::ROLE_ADMIN))
+        // Administrateur de l'entreprise propriétaire de l'installation
+        $admin = $this->user(RolePermissions::ROLE_ADMIN);
+        config(['solarcalc.owner_organization_id' => $admin->organization_id]);
+        $this->actingAs($admin)
             ->put("/appliance-library/{$shared->id}", $this->payload(['name' => $shared->name, 'rated_power_w' => 175]))
             ->assertSessionHasNoErrors();
         $this->assertEquals(175, $shared->refresh()->rated_power_w);
 
-        $this->actingAs($this->user(RolePermissions::ROLE_ADMIN))->delete("/appliance-library/{$shared->id}")->assertSessionHasNoErrors();
+        $this->actingAs($admin)->delete("/appliance-library/{$shared->id}")->assertSessionHasNoErrors();
         $this->assertNull(ApplianceTemplate::find($shared->id));
     }
 

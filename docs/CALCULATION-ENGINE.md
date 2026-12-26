@@ -1,7 +1,7 @@
 # SolarCalc — Spécification Scientifique du Moteur de Calcul (`CALCULATION-ENGINE.md`)
 
 > Date : 2026-12-06  
-> Version moteur cible : **v2.0.0** (`App\Engine\Support\EngineVersion`)
+> Version moteur cible : **v2.0.1** (`App\Engine\Support\EngineVersion`)
 
 ---
 

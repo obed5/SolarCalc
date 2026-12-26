@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domains\EquipmentCatalog\Policies;
 
-use App\Domains\Administration\Support\RolePermissions;
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Models\User;
 
@@ -37,7 +36,7 @@ class EquipmentPolicy
 
         // Catalogue commun (fournisseurs importés) : tenu par les administrateurs de l'entreprise.
         if ($item->organization_id === null) {
-            return $user->isSuperAdmin() || $user->hasRole(RolePermissions::ROLE_ADMIN);
+            return $user->managesSharedCatalog();
         }
 
         return $user->belongsToOrganization($item->organization_id);

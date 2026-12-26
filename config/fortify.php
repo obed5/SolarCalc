@@ -162,7 +162,9 @@ return [
     */
 
     'features' => [
-        Features::registration(),
+        // Usage interne : fermée par défaut. Les comptes se créent dans Administration, le premier
+        // administrateur avec « php artisan app:create-admin ».
+        ...(env('SOLARCALC_ALLOW_REGISTRATION', false) ? [Features::registration()] : []),
         Features::resetPasswords(),
         // Features::emailVerification(),
         Features::updateProfileInformation(),

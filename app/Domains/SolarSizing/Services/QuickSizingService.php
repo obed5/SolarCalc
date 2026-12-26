@@ -193,7 +193,12 @@ class QuickSizingService
         if ($offGridLike) {
             $battery = ! empty($data['battery_id'])
                 ? $catalog['batteries']->firstWhere('id', (int) $data['battery_id'])
-                : $catalog['batteries']->first(fn (EquipmentItem $b) => $this->batteryFitsBus($b, $busV));
+                : $catalog['batteries']
+                    ->filter(fn (EquipmentItem $b) => $this->batteryFitsBus($b, $busV))
+                    // Fiche exploitable d'abord (capacité, et DoD si elle n'est pas saisie)
+                    ->sortByDesc(fn (EquipmentItem $b) => ! empty($b->specs_json['capacity_ah'])
+                        && (isset($data['dod_pct']) || isset($b->specs_json['max_dod_pct'])))
+                    ->first();
             if (! $battery) {
                 throw ValidationException::withMessages(['battery_id' => 'Aucune batterie compatible avec le bus '.$busV.' V dans votre catalogue.']);
             }
@@ -571,7 +576,7 @@ class QuickSizingService
     {
         $v = (float) ($battery->specs_json['nominal_voltage_v'] ?? 0);
 
-        return $v > 0 && $v <= $busV + 0.01 && abs(fmod($busV, $v)) < 0.01;
+        return BatterySizingEngine::seriesCount($busV, $v) !== null;
     }
 
     private function roundModulesToSeries(int $modules, EquipmentItem $battery, float $busV): int

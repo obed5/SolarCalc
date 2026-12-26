@@ -58,6 +58,24 @@ class User extends Authenticatable
         return $this->hasRole(RolePermissions::ROLE_SUPER_ADMIN);
     }
 
+    /**
+     * Peut modifier le catalogue et la bibliothèque communs à toutes les organisations :
+     * super administrateur, ou administrateur de l'entreprise propriétaire de l'installation.
+     */
+    public function managesSharedCatalog(): bool
+    {
+        return once(function (): bool {
+            if ($this->isSuperAdmin()) {
+                return true;
+            }
+            $ownerId = (int) (config('solarcalc.owner_organization_id') ?: Organization::withTrashed()->min('id'));
+
+            return $ownerId > 0
+                && (int) $this->organization_id === $ownerId
+                && $this->hasRole(RolePermissions::ROLE_ADMIN);
+        });
+    }
+
     public function belongsToOrganization(?int $organizationId): bool
     {
         if ($this->isSuperAdmin()) {

@@ -99,4 +99,19 @@ class SolarAndBatteryEngineTest extends TestCase
         $this->assertSame('invalid', $result->status);
         $this->assertSame('BMS_DISCHARGE_CURRENT_EXCEEDED', $result->errors[0]['code']);
     }
+
+    public function test_series_count_accepts_lfp_nominal_voltages_and_rejects_mismatches(): void
+    {
+        // Parc LFP « 48 V » : 51,2 V nominal, quelle que soit la composition
+        $this->assertSame(1, BatterySizingEngine::seriesCount(48.0, 51.2));
+        $this->assertSame(2, BatterySizingEngine::seriesCount(48.0, 25.6));
+        $this->assertSame(4, BatterySizingEngine::seriesCount(48.0, 12.8));
+        $this->assertSame(1, BatterySizingEngine::seriesCount(24.0, 25.6));
+        $this->assertSame(4, BatterySizingEngine::seriesCount(48.0, 12.0));
+
+        $this->assertNull(BatterySizingEngine::seriesCount(24.0, 51.2));
+        $this->assertNull(BatterySizingEngine::seriesCount(12.0, 25.6));
+        $this->assertNull(BatterySizingEngine::seriesCount(48.0, 36.0));
+        $this->assertNull(BatterySizingEngine::seriesCount(48.0, 0.0));
+    }
 }
