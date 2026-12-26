@@ -13,6 +13,7 @@ import {
     Plus,
     Receipt,
     Save,
+    Send,
     ShieldCheck,
     Trash2,
 } from "@/components/ui/icons";
@@ -20,6 +21,7 @@ import {
     FinancialSummary,
     type FinancialOutputs,
 } from "@/components/domain/FinancialSummary";
+import { SendQuotationModal } from "@/components/domain/SendQuotationModal";
 import { ClientProposal } from "@/components/domain/ClientProposal";
 import AppLayout from "@/layouts/AppLayout";
 import { PdfActions } from '@/components/ui/PdfActions';
@@ -38,6 +40,8 @@ import {
 import {
     QUOTATION_CATEGORY_LABELS,
     QUOTATION_STATUS_META,
+    QUOTATION_SENT_VIA_LABELS,
+    formatDate,
     formatMoney,
     formatNumber,
 } from "@/lib/format";
@@ -74,7 +78,18 @@ interface QuotationDetail {
     notes: string | null;
     terms_text: string | null;
     project?: { id: number; reference: string; name: string };
-    client?: { id: number; name: string };
+    valid_until: string | null;
+    sent_at: string | null;
+    sent_via: string | null;
+    client?: {
+        id: number;
+        name: string;
+        contact_name: string | null;
+        phone: string | null;
+        email: string | null;
+        country: string;
+    };
+    organization?: { id: number; name: string; phone: string | null; email: string | null };
     items: QuotationItemRow[];
 }
 
@@ -124,6 +139,7 @@ export default function QuotationShow({
     consistency,
     financialRuns = [],
     invoice = null,
+    canSaveContact = false,
 }: {
     quotation: QuotationDetail;
     catalog: Array<{
@@ -137,6 +153,7 @@ export default function QuotationShow({
     consistency?: ConsistencyReport;
     financialRuns?: FinancialRunRow[];
     invoice?: InvoiceRef | null;
+    canSaveContact?: boolean;
 }) {
     const { auth } = usePage<SharedPageProps>().props;
     const perms = auth.user?.permissions;
@@ -150,6 +167,7 @@ export default function QuotationShow({
     );
     const [deletingQuotation, setDeletingQuotation] = useState(false);
     const [invoicing, setInvoicing] = useState(false);
+    const [sending, setSending] = useState(false);
     const [clientView, setClientView] = useState(false);
     const invoiceForm = useForm({
         deposit_requested_pct: "50",
@@ -170,6 +188,7 @@ export default function QuotationShow({
         margin_pct: String(quotation.margin_pct),
         discount_pct: String(quotation.discount_pct),
         tax_pct: String(quotation.tax_pct),
+        valid_until: quotation.valid_until?.slice(0, 10) ?? "",
         notes: quotation.notes ?? "",
         terms_text: quotation.terms_text ?? "",
     });
@@ -238,10 +257,20 @@ export default function QuotationShow({
     return (
         <AppLayout
             title={`${quotation.reference} — ${quotation.title}`}
-            subtitle={`Client : ${quotation.client?.name ?? "—"} · Projet : ${quotation.project?.reference ?? "—"}`}
+            subtitle={`Client : ${quotation.client?.name ?? "—"} · Projet : ${quotation.project?.reference ?? "—"}${
+                quotation.sent_at
+                    ? ` · Envoyé le ${formatDate(quotation.sent_at)}${QUOTATION_SENT_VIA_LABELS[quotation.sent_via ?? ""] ?? ""}`
+                    : ""
+            }`}
             actions={
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={st.tone}>{st.label}</Badge>
+                    {canManage && ["draft", "sent"].includes(quotation.status) && (
+                        <Button size="sm" onClick={() => setSending(true)}>
+                            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                            {quotation.status === "sent" ? "Relancer le client" : "Envoyer au client"}
+                        </Button>
+                    )}
                     <Button
                         variant="secondary"
                         size="sm"
@@ -444,7 +473,7 @@ export default function QuotationShow({
 
                     <div className="grid gap-6 lg:grid-cols-3">
                         {/* Line Items */}
-                        <div className="space-y-5 lg:col-span-2">
+                        <div className="min-w-0 space-y-5 lg:col-span-2">
                             <Card className="overflow-hidden" accentTop>
                                 <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
                                     <h2 className="font-heading text-sm font-semibold text-text">
@@ -755,6 +784,15 @@ export default function QuotationShow({
                                         )
                                     }
                                     error={headerForm.errors.title}
+                                />
+                                <InputField
+                                    label="Valable jusqu'au"
+                                    type="date"
+                                    required
+                                    disabled={!canManage}
+                                    value={headerForm.data.valid_until}
+                                    onChange={(e) => headerForm.setData("valid_until", e.target.value)}
+                                    error={headerForm.errors.valid_until}
                                 />
                                 <div className="grid grid-cols-2 gap-2">
                                     <SelectField
@@ -1144,6 +1182,19 @@ export default function QuotationShow({
                     </div>
                 </form>
             </Modal>
+            {sending && (
+                <SendQuotationModal
+                    quotation={quotation}
+                    blockingIssues={consistency?.counts.error ?? 0}
+                    canSaveContact={canSaveContact}
+                    onClose={() => setSending(false)}
+                    onSent={() => {
+                        // Sinon « Enregistrer » renverrait l'ancien statut du formulaire.
+                        headerForm.setData("status", "sent");
+                        setSending(false);
+                    }}
+                />
+            )}
         </AppLayout>
     );
 }

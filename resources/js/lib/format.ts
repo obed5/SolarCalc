@@ -73,6 +73,12 @@ export const QUOTATION_STATUS_META: Record<string, { label: string; tone: Semant
     archived: { label: 'Archivé', tone: 'neutral' },
 };
 
+/** Complète « Envoyé le … » ; un statut changé à la main n'indique pas de moyen. */
+export const QUOTATION_SENT_VIA_LABELS: Record<string, string> = {
+    whatsapp: ' par WhatsApp',
+    email: ' par e-mail',
+};
+
 export const RUN_STATUS_META: Record<string, { label: string; tone: SemanticTone }> = {
     valid: { label: 'Valide', tone: 'success' },
     valid_with_warnings: { label: 'Valide avec alertes', tone: 'warning' },

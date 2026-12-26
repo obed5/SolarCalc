@@ -86,6 +86,9 @@ class QuotationService
     public function updateHeader(Quotation $quotation, array $data, User $actor): Quotation
     {
         return DB::transaction(function () use ($quotation, $data, $actor): Quotation {
+            if ($data['status'] === 'sent' && $quotation->status !== 'sent') {
+                $data += ['sent_at' => now(), 'sent_via' => 'manual'];
+            }
             $quotation->update($data);
             $updated = $this->recalculateTotals($quotation);
 
@@ -98,6 +101,26 @@ class QuotationService
             );
 
             return $updated;
+        });
+    }
+
+    /** Note un envoi (ou une relance) que l'utilisateur vient de faire depuis sa propre messagerie. */
+    public function markSent(Quotation $quotation, string $via, User $actor): Quotation
+    {
+        return DB::transaction(function () use ($quotation, $via, $actor): Quotation {
+            $followUp = $quotation->status === 'sent';
+            $quotation->update(['status' => 'sent', 'sent_at' => now(), 'sent_via' => $via]);
+
+            $label = ['whatsapp' => 'par WhatsApp', 'email' => 'par e-mail', 'other' => 'par un autre moyen'][$via];
+            $this->activityLogger->log(
+                action: $followUp ? 'quotation.followed_up' : 'quotation.sent',
+                description: ($followUp ? 'Client relancé' : 'Devis envoyé')." $label : {$quotation->reference}",
+                subject: $quotation,
+                actor: $actor,
+                organizationId: $quotation->organization_id,
+            );
+
+            return $quotation;
         });
     }
 

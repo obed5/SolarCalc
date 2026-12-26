@@ -21,7 +21,7 @@ class DashboardService
 {
     private const MONTHS = 6;
 
-    /** Devis envoyé : prévenir avant la fin de validité, puis relancer sans mouvement. */
+    /** Devis envoyé : prévenir avant la fin de validité, puis relancer après le dernier envoi. */
     private const EXPIRY_NOTICE_DAYS = 7;
 
     private const FOLLOW_UP_DAYS = 7;
@@ -168,9 +168,11 @@ class DashboardService
             } elseif ($quotation->valid_until !== null && $quotation->valid_until->lte(today()->addDays(self::EXPIRY_NOTICE_DAYS))) {
                 $add(3, 'warning', 'Client à relancer', $quotation->reference,
                     "$client · valable jusqu'au ".$quotation->valid_until->format('d/m/Y'), $href, $amount);
-            } elseif ($quotation->updated_at->lte(now()->subDays(self::FOLLOW_UP_DAYS))) {
+            } elseif (($quotation->sent_at ?? $quotation->updated_at)->lte(now()->subDays(self::FOLLOW_UP_DAYS))) {
                 $add(4, 'accent', 'Client à relancer', $quotation->reference,
-                    "$client · sans mouvement depuis ".$this->days($quotation->updated_at), $href, $amount);
+                    $client.($quotation->sent_at !== null
+                        ? ' · dernier envoi il y a '.$this->days($quotation->sent_at)
+                        : ' · sans mouvement depuis '.$this->days($quotation->updated_at)), $href, $amount);
             }
         }
     }

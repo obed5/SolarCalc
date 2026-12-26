@@ -117,6 +117,7 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
     Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
     Route::get('/quotations/{quotation}', [QuotationController::class, 'show'])->name('quotations.show');
     Route::put('/quotations/{quotation}', [QuotationController::class, 'update'])->name('quotations.update');
+    Route::post('/quotations/{quotation}/sent', [QuotationController::class, 'markSent'])->name('quotations.sent');
     Route::post('/quotations/{quotation}/items', [QuotationController::class, 'addItem'])->name('quotations.items.store');
     Route::put('/quotations/{quotation}/items/{item}', [QuotationController::class, 'updateItem'])->name('quotations.items.update');
     Route::post('/quotations/{quotation}/sync-diagram-bom', [QuotationController::class, 'syncDiagramBom'])->name('quotations.sync-diagram-bom');

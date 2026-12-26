@@ -10,14 +10,15 @@ use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Models\QuotationItem;
 use App\Domains\Quotations\Services\QuotationConsistencyService;
 use App\Domains\Quotations\Services\QuotationService;
+use App\Domains\Reports\Services\SpreadsheetExportService;
 use App\Domains\SolarSizing\Models\CalculationRun;
 use App\Engine\Finance\FinancialAnalysisEngine;
-use App\Domains\Reports\Services\SpreadsheetExportService;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -81,7 +82,7 @@ class QuotationController extends Controller
     public function show(Request $request, Quotation $quotation): Response
     {
         $this->authorize('view', $quotation);
-        $quotation->load(['project.buildings', 'client', 'items.building:id,code,name']);
+        $quotation->load(['project.buildings', 'client', 'organization:id,name,phone,email', 'items.building:id,code,name']);
 
         $catalog = EquipmentItem::visibleToOrganization($quotation->organization_id)
             ->where('is_active', true)
@@ -100,6 +101,7 @@ class QuotationController extends Controller
             'catalog' => $catalog,
             'consistency' => $this->consistency->check($quotation),
             'financialRuns' => $financialRuns,
+            'canSaveContact' => $quotation->client !== null && $request->user()->can('update', $quotation->client),
             'invoice' => $quotation->invoices()->whereNot('status', 'cancelled')->latest('id')->first(['id', 'reference', 'status', 'total_ttc_usd', 'amount_paid_usd', 'balance_usd']),
         ]);
     }
@@ -118,6 +120,7 @@ class QuotationController extends Controller
             'margin_pct' => ['required', 'numeric', 'between:0,100'],
             'discount_pct' => ['required', 'numeric', 'between:0,90'],
             'tax_pct' => ['required', 'numeric', 'between:0,50'],
+            'valid_until' => ['sometimes', 'required', 'date'],
             'notes' => ['nullable', 'string', 'max:3000'],
             'terms_text' => ['nullable', 'string', 'max:3000'],
         ]);
@@ -137,6 +140,35 @@ class QuotationController extends Controller
 
         return redirect()->route('quotations.show', $quotation)
             ->with('success', 'Totaux du devis recalculés (USD & CDF).');
+    }
+
+    /** L'utilisateur confirme avoir envoyé le devis ; l'application n'envoie rien elle-même. */
+    public function markSent(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $this->authorize('update', $quotation);
+
+        $data = $request->validate([
+            'via' => ['required', Rule::in(['whatsapp', 'email', 'other'])],
+            'phone' => ['nullable', 'string', 'max:60'],
+            'email' => ['nullable', 'email', 'max:255'],
+        ]);
+        if (! in_array($quotation->status, ['draft', 'sent'], true)) {
+            throw ValidationException::withMessages(['via' => 'Ce devis est déjà clos : remettez-le en brouillon avant de l\'envoyer.']);
+        }
+
+        $this->service->markSent($quotation, $data['via'], $request->user());
+
+        // Complète la fiche client, sans jamais remplacer une coordonnée existante.
+        $client = $quotation->client;
+        if ($client !== null && $request->user()->can('update', $client)) {
+            $client->update(array_filter([
+                'phone' => blank($client->phone) ? ($data['phone'] ?? null) : null,
+                'email' => blank($client->email) ? ($data['email'] ?? null) : null,
+            ]));
+        }
+
+        return redirect()->route('quotations.show', $quotation)
+            ->with('success', "Envoi du devis {$quotation->reference} enregistré.");
     }
 
     public function addItem(Request $request, Quotation $quotation): RedirectResponse

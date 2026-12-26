@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Quotations\Models;
 
 use App\Domains\Administration\Models\Organization;
+use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Projects\Models\Client;
 use App\Domains\Projects\Models\Project;
 use App\Models\User;
@@ -18,6 +19,9 @@ use Illuminate\Support\Str;
 class Quotation extends Model
 {
     use SoftDeletes;
+
+    /** Moyens d'envoi au client ; « manual » = statut changé à la main. */
+    public const SENT_VIA = ['whatsapp', 'email', 'other', 'manual'];
 
     protected $fillable = [
         'uuid',
@@ -42,6 +46,8 @@ class Quotation extends Model
         'total_ttc_usd',
         'total_ttc_cdf',
         'valid_until',
+        'sent_at',
+        'sent_via',
         'notes',
         'terms_text',
         'created_by',
@@ -64,6 +70,7 @@ class Quotation extends Model
             'total_ttc_usd' => 'float',
             'total_ttc_cdf' => 'float',
             'valid_until' => 'date',
+            'sent_at' => 'datetime',
         ];
     }
 
@@ -98,7 +105,7 @@ class Quotation extends Model
 
     public function invoices(): HasMany
     {
-        return $this->hasMany(\App\Domains\Invoicing\Models\Invoice::class);
+        return $this->hasMany(Invoice::class);
     }
 
     public function creator(): BelongsTo

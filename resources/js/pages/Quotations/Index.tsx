@@ -14,7 +14,7 @@ import {
     Pagination,
     SelectField,
 } from '@/components/ui/Primitives';
-import { QUOTATION_STATUS_META, formatMoney, formatNumber } from '@/lib/format';
+import { QUOTATION_STATUS_META, formatDate, formatMoney, formatNumber } from '@/lib/format';
 import type { Paginated, SharedPageProps } from '@/types';
 import { hasPermission, routeUrl } from '@/lib/ziggy';
 
@@ -29,6 +29,7 @@ interface QuotationSummary {
     total_ttc_cdf: number;
     project?: { id: number; reference: string; name: string };
     client?: { id: number; name: string };
+    sent_at: string | null;
     updated_at: string;
 }
 
@@ -137,6 +138,9 @@ export default function QuotationsIndex({
                                             </td>
                                             <td className="px-5 py-3.5">
                                                 <Badge tone={st.tone}>{st.label}</Badge>
+                                                {q.status === 'sent' && q.sent_at && (
+                                                    <div className="mt-1 text-xs text-muted">le {formatDate(q.sent_at)}</div>
+                                                )}
                                             </td>
                                             <td className="px-5 py-3.5 text-right font-mono font-semibold text-text tabular-nums">
                                                 {formatMoney(q.total_ttc_usd, 'USD')}
