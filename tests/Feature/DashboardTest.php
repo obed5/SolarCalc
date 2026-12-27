@@ -126,6 +126,71 @@ class DashboardTest extends TestCase
                 ->where('todo.items.6.label', 'Étude à terminer'));
     }
 
+    public function test_demo_is_set_aside_until_asked_for(): void
+    {
+        $org = $this->organization();
+        $user = $this->user($org, RolePermissions::ROLE_ENGINEER);
+        $demo = $this->project($org, ['is_demo' => true]);
+        $this->quotation($demo, 'D-DEMO', 'sent', 900);
+
+        // Aucune affaire réelle : la démonstration reste affichée.
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('view.with_demo', true)->where('view.can_hide_demo', false)->where('sales.pending.count', 1));
+
+        $this->quotation($this->project($org), 'D-VRAI', 'sent', 100);
+        // Un projet ordinaire dont le client est « démo » compte comme démonstration.
+        $other = $this->project($org);
+        $other->client->update(['is_demo' => true]);
+        $this->quotation($other, 'D-CLIENT-DEMO', 'draft', 50);
+
+        $real = fn (Assert $page) => $page
+            ->where('view.with_demo', false)->where('view.demo_projects', 2)
+            ->where('sales.pending.count', 1)
+            ->where('sales.pending.total_usd', fn ($v) => (float) $v === 100.0)
+            ->where('todo.total', 0)->has('recentProjects', 1)->where('stats.clients_count', 2)
+            ->where('sales.activities.0.projects', 1);
+        $this->actingAs($user)->get('/dashboard')->assertInertia($real);
+        $this->actingAs($user)->get('/quotations?status=sent&demo=0')->assertInertia(fn (Assert $page) => $page
+            ->has('quotations.data', 1)->where('quotations.data.0.reference', 'D-VRAI')->where('filters.without_demo', true));
+        $this->actingAs($user)->get('/quotations')->assertInertia(fn (Assert $page) => $page->has('quotations.data', 3));
+
+        // Le choix est gardé en revenant à l'accueil.
+        $this->actingAs($user)->get('/dashboard?demo=1&months=12');
+        $this->actingAs($user)->get('/dashboard?months=999')->assertInertia(fn (Assert $page) => $page
+            ->where('view.with_demo', true)->where('sales.pending.count', 2)->has('sales.monthly', 12));
+        $this->actingAs($user)->get('/dashboard?demo=0')->assertInertia($real);
+    }
+
+    public function test_project_progress_and_unpaid_invoices(): void
+    {
+        $org = $this->organization();
+        $empty = $this->project($org);
+        $sent = $this->project($org);
+        $this->quotation($sent, 'D-1', 'rejected', 100);
+        $this->quotation($sent, 'D-2', 'sent', 100);
+        $billed = $this->project($org);
+        $this->invoice($this->quotation($billed, 'D-3', 'approved', 100), 'F-3', '2026-06-01', '2026-07-01', 100, 40, 'partially_paid');
+        $paid = $this->project($org);
+        $quote = $this->quotation($paid, 'D-4', 'approved', 100);
+        $this->invoice($quote, 'F-4', '2026-06-01', '2026-07-01', 100, 100, 'paid');
+        $cancelled = $this->project($org);
+        $this->invoice($this->quotation($cancelled, 'D-5', 'approved', 100), 'F-5', '2026-06-01', '2026-07-01', 100, 0, 'cancelled');
+
+        $expected = [
+            [$empty, 0, 'Étude à terminer'], [$sent, 2, 'Réponse du client attendue'], [$billed, 4, 'Reste à encaisser'],
+            [$paid, 5, 'Affaire soldée'], [$cancelled, 3, 'Facture à créer'],
+        ];
+        $user = $this->user($org, RolePermissions::ROLE_ENGINEER);
+        $this->actingAs($user)->get('/dashboard')->assertInertia(function (Assert $page) use ($expected, $billed): void {
+            foreach ($expected as [$project, $done, $next]) {
+                $page->where("progress.{$project->id}.done", $done)->where("progress.{$project->id}.next", $next);
+            }
+            $page->where("progress.{$billed->id}.amount_usd", fn ($v) => (float) $v === 60.0);
+        });
+        $this->actingAs($user)->get('/invoices?status=unpaid')->assertInertia(fn (Assert $page) => $page
+            ->has('invoices.data', 1)->where('invoices.data.0.reference', 'F-3'));
+    }
+
     public function test_dashboard_respects_roles_and_private_projects(): void
     {
         $org = $this->organization();

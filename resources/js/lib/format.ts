@@ -64,6 +64,12 @@ export const PROJECT_ACTIVITY_LABELS: Record<ProjectActivity, string> = {
     mixed: 'Énergie + courants faibles',
 };
 
+export const PROJECT_ACTIVITY_SHORT: Record<ProjectActivity, string> = {
+    energy: 'Énergie',
+    low_voltage: 'Courants faibles',
+    mixed: 'Les deux métiers',
+};
+
 /** Catégories du catalogue, par métier (EquipmentItem::CATEGORIES). */
 export const EQUIPMENT_CATEGORY_GROUPS: Array<{ label: string; categories: Array<EquipmentItem['category']> }> = [
     { label: 'Énergie et fournitures communes', categories: ['pv_panel', 'battery', 'inverter', 'mppt_controller', 'cable', 'protection', 'accessory'] },
@@ -232,3 +238,11 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
     card: 'Carte',
     other: 'Autre',
 };
+
+/** Journal : « Calcul pv_sizing v2 (valid) » devient « Calcul Dimensionnement… v2 (Valide) ». */
+export function readableActivity(description: string): string {
+    return description.replace(/^Calcul (\w+) v(\d+) \((\w+)\)/, (_, module: string, version: string, status: string) => {
+        const label = (MODULE_LABELS as Record<string, string>)[module] ?? module;
+        return `Calcul « ${label} » v${version} (${(RUN_STATUS_META[status]?.label ?? status).toLowerCase()})`;
+    });
+}

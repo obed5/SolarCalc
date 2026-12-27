@@ -11,23 +11,29 @@ use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoicePayment;
 use App\Domains\LowVoltage\Services\LowVoltageStudyService;
 use App\Domains\Projects\Models\Project;
+use App\Domains\Projects\Support\DemoData;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\SolarSizing\Models\CalculationRun;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /** Indicateurs commerciaux et liste « À faire » du tableau de bord (lecture seule). */
 class DashboardService
 {
-    private const MONTHS = 6;
+    /** Périodes proposées pour « Facturé et encaissé ». */
+    public const PERIODS = [6, 12];
 
     /** Devis envoyé : prévenir avant la fin de validité, puis relancer après le dernier envoi. */
     private const EXPIRY_NOTICE_DAYS = 7;
 
     private const FOLLOW_UP_DAYS = 7;
 
-    private const TODO_LIMIT = 8;
+    /** Étapes d'une affaire, dans l'ordre. */
+    private const STAGES = ['Étude', 'Devis', 'Accord', 'Facture', 'Paiement'];
+
+    private const TODO_LIMIT = 30;
 
     public function __construct(
         private readonly BackupService $backups,
@@ -35,9 +41,9 @@ class DashboardService
     ) {}
 
     /** @return array<string, mixed> */
-    public function sales(User $user): array
+    public function sales(User $user, int $months, bool $withDemo): array
     {
-        $byStatus = $this->scoped(Quotation::query(), $user)
+        $byStatus = $this->scoped(Quotation::query(), $user, $withDemo)
             ->selectRaw('status, COUNT(*) as n, COALESCE(SUM(total_ttc_usd), 0) as total')
             ->groupBy('status')
             ->toBase()->get()->keyBy('status');
@@ -46,10 +52,10 @@ class DashboardService
         $approved = $count('approved');
         $answered = $approved + $count('rejected') + $count('expired');
 
-        $invoices = $this->scoped(Invoice::query(), $user)->where('status', '!=', 'cancelled');
+        $invoices = $this->scoped(Invoice::query(), $user, $withDemo)->where('status', '!=', 'cancelled');
         $unpaid = (clone $invoices)->where('balance_usd', '>', 0);
 
-        $monthly = $this->monthly($user, $invoices);
+        $monthly = $this->monthly($invoices, $months);
 
         return [
             'pending' => ['count' => $count('sent'), 'total_usd' => round((float) ($byStatus['sent']->total ?? 0), 2)],
@@ -59,24 +65,94 @@ class DashboardService
                 'overdue_count' => (clone $unpaid)->whereDate('due_date', '<', today())->count(),
             ],
             'collected' => [
-                'month_usd' => $monthly[self::MONTHS - 1]['collected_usd'],
-                'previous_month_usd' => $monthly[self::MONTHS - 2]['collected_usd'],
+                'month_usd' => $monthly[$months - 1]['collected_usd'],
+                'previous_month_usd' => $monthly[$months - 2]['collected_usd'],
             ],
             'acceptance' => [
                 'approved' => $approved,
                 'answered' => $answered,
                 'rate_pct' => $answered > 0 ? (int) round($approved / $answered * 100) : null,
             ],
-            'pipeline' => collect(['draft', 'sent', 'approved', 'rejected', 'expired'])
+            'pipeline' => collect(Quotation::STATUSES)
                 ->map(fn (string $s): array => [
                     'status' => $s,
                     'count' => $count($s),
                     'total_usd' => round((float) ($byStatus[$s]->total ?? 0), 2),
                 ])->all(),
             'monthly' => $monthly,
-            'includes_demo' => $this->scoped(Quotation::query(), $user)
-                ->whereHas('project', fn (Builder $q) => $q->where('is_demo', true))->exists(),
+            'activities' => $this->activities($user, $withDemo),
         ];
+    }
+
+    /** Projets non archivés et montant de leurs devis en cours ou validés, par métier. */
+    private function activities(User $user, bool $withDemo): array
+    {
+        $projects = $this->projects($user, $withDemo)->whereNull('archived_at');
+        $counts = (clone $projects)->toBase()->selectRaw('activity, COUNT(*) as n')->groupBy('activity')->pluck('n', 'activity');
+        $activityOf = (clone $projects)->toBase()->pluck('activity', 'id');
+        $quoted = $this->scoped(Quotation::query(), $user, $withDemo)
+            ->whereIn('project_id', (clone $projects)->select('id'))
+            ->whereIn('status', ['draft', 'sent', 'approved'])
+            ->toBase()->get(['project_id', 'total_ttc_usd'])
+            ->groupBy(fn (object $q): string => $activityOf[$q->project_id])->map->sum('total_ttc_usd');
+
+        return array_map(fn (string $activity): array => [
+            'activity' => $activity,
+            'projects' => (int) ($counts[$activity] ?? 0),
+            'quoted_usd' => round((float) ($quoted[$activity] ?? 0), 2),
+        ], Project::ACTIVITIES);
+    }
+
+    /** Projets visibles par l'utilisateur, avec ou sans la démonstration. */
+    public function projects(User $user, bool $withDemo): Builder
+    {
+        $query = Project::query()->visibleToUser($user);
+
+        return $withDemo ? $query : DemoData::exclude($query);
+    }
+
+    /**
+     * Où en est chaque affaire et ce qu'elle attend.
+     *
+     * @param  Collection<int, Project>  $projects
+     * @return array<int, array{stages: array<int, string>, done: int, next: string, amount_usd: float|null}> par projet
+     */
+    public function progress(Collection $projects): array
+    {
+        $ids = $projects->pluck('id');
+        $sized = CalculationRun::query()->whereIn('project_id', $ids)->where('is_current', true)
+            ->whereIn('module_type', $this->sizingModules())->distinct()->pluck('project_id')->flip();
+        $quotations = Quotation::query()->whereIn('project_id', $ids)->get(['id', 'project_id', 'status'])->groupBy('project_id');
+        $invoices = Invoice::query()->whereIn('project_id', $ids)->where('status', '!=', 'cancelled')
+            ->get(['id', 'project_id', 'quotation_id', 'balance_usd'])->groupBy('project_id');
+
+        return $projects->mapWithKeys(function (Project $project) use ($sized, $quotations, $invoices): array {
+            $quotes = $quotations->get($project->id, collect());
+            $bills = $invoices->get($project->id, collect());
+            $has = fn (string $status): bool => $quotes->contains('status', $status);
+            $balance = round((float) $bills->sum('balance_usd'), 2);
+            $billed = $bills->pluck('quotation_id');
+            $toInvoice = $quotes->contains(fn (Quotation $q): bool => $q->status === 'approved' && ! $billed->contains($q->id));
+
+            [$done, $next, $amount] = match (true) {
+                $bills->isNotEmpty() && $balance > 0 => [4, 'Reste à encaisser', $balance],
+                $toInvoice => [3, 'Facture à créer', null],
+                $bills->isNotEmpty() => [5, 'Affaire soldée', null],
+                $has('sent') => [2, 'Réponse du client attendue', null],
+                $has('draft') => [2, 'Devis à envoyer', null],
+                $quotes->isNotEmpty() => [2, $has('rejected') ? 'Devis refusé' : 'Devis périmé', null],
+                $sized->has($project->id) => [1, 'Devis à préparer', null],
+                default => [0, 'Étude à terminer', null],
+            };
+
+            return [$project->id => ['stages' => self::STAGES, 'done' => $done, 'next' => $next, 'amount_usd' => $amount]];
+        })->all();
+    }
+
+    /** Études qui permettent de chiffrer une affaire. @return array<int, string> */
+    private function sizingModules(): array
+    {
+        return ['pv_sizing', ...array_keys(LowVoltageStudyService::MATERIAL_MODULES)];
     }
 
     /**
@@ -84,7 +160,7 @@ class DashboardService
      *
      * @return array{items: array<int, array<string, mixed>>, total: int}
      */
-    public function todo(User $user): array
+    public function todo(User $user, bool $withDemo): array
     {
         $items = [];
         $add = function (int $priority, string $tone, string $label, string $title, string $detail, string $href, ?float $amount = null) use (&$items): void {
@@ -103,11 +179,11 @@ class DashboardService
         }
 
         if ($user->can('quotations.manage')) {
-            $this->addSales($user, $add);
+            $this->addSales($user, $add, $withDemo);
         }
 
         if ($user->can('studies.run')) {
-            $this->addProjects($user, $add);
+            $this->addProjects($user, $add, $withDemo);
         }
 
         if ($user->can('catalog.manage')) {
@@ -136,9 +212,9 @@ class DashboardService
         ];
     }
 
-    private function addSales(User $user, callable $add): void
+    private function addSales(User $user, callable $add, bool $withDemo): void
     {
-        $overdue = $this->scoped(Invoice::query(), $user)->with('client:id,name')
+        $overdue = $this->scoped(Invoice::query(), $user, $withDemo)->with('client:id,name')
             ->where('status', '!=', 'cancelled')->where('balance_usd', '>', 0)
             ->whereDate('due_date', '<', today())->orderBy('due_date')->get();
         foreach ($overdue as $invoice) {
@@ -147,7 +223,7 @@ class DashboardService
                 route('invoices.show', $invoice, false), $invoice->balance_usd);
         }
 
-        $quotations = $this->scoped(Quotation::query(), $user)
+        $quotations = $this->scoped(Quotation::query(), $user, $withDemo)
             ->with('client:id,name')->whereHas('project')
             ->whereIn('status', ['draft', 'sent', 'approved'])
             ->withExists(['invoices' => fn (Builder $q) => $q->where('status', '!=', 'cancelled')])
@@ -178,10 +254,10 @@ class DashboardService
         }
     }
 
-    private function addProjects(User $user, callable $add): void
+    private function addProjects(User $user, callable $add, bool $withDemo): void
     {
-        $sized = CalculationRun::query()->whereIn('module_type', ['pv_sizing', ...array_keys(LowVoltageStudyService::MATERIAL_MODULES)])->where('is_current', true)->select('project_id');
-        $projects = Project::query()->visibleToUser($user)->with('client:id,name')
+        $sized = CalculationRun::query()->whereIn('module_type', $this->sizingModules())->where('is_current', true)->select('project_id');
+        $projects = $this->projects($user, $withDemo)->with('client:id,name')
             ->whereIn('status', ['draft', 'in_study'])
             ->whereNotIn('id', Quotation::query()->select('project_id'))
             ->withExists(['buildings as is_sized' => fn (Builder $q) => $q->whereIn('project_id', $sized)])
@@ -198,9 +274,9 @@ class DashboardService
     }
 
     /** @return array<int, array{month: string, invoiced_usd: float, collected_usd: float}> */
-    private function monthly(User $user, Builder $invoices): array
+    private function monthly(Builder $invoices, int $months): array
     {
-        $start = today()->startOfMonth()->subMonths(self::MONTHS - 1);
+        $start = today()->startOfMonth()->subMonths($months - 1);
         $end = today()->endOfMonth();
 
         $invoiced = (clone $invoices)->whereBetween('issue_date', [$start, $end])->get(['issue_date', 'total_ttc_usd'])
@@ -217,7 +293,7 @@ class DashboardService
                 'invoiced_usd' => round((float) ($invoiced[$month] ?? 0), 2),
                 'collected_usd' => round((float) ($collected[$month] ?? 0), 2),
             ];
-        }, range(0, self::MONTHS - 1));
+        }, range(0, $months - 1));
     }
 
     private function days(Carbon $since): string
@@ -227,8 +303,12 @@ class DashboardService
         return $days <= 1 ? "$days jour" : "$days jours";
     }
 
-    private function scoped(Builder $query, User $user): Builder
+    private function scoped(Builder $query, User $user, bool $withDemo): Builder
     {
-        return $user->isSuperAdmin() ? $query : $query->where('organization_id', (int) $user->organization_id);
+        if (! $user->isSuperAdmin()) {
+            $query->where('organization_id', (int) $user->organization_id);
+        }
+
+        return $withDemo ? $query : DemoData::exclude($query);
     }
 }

@@ -20,6 +20,8 @@ class Quotation extends Model
 {
     use SoftDeletes;
 
+    public const STATUSES = ['draft', 'sent', 'approved', 'rejected', 'expired'];
+
     /** Moyens d'envoi au client ; « manual » = statut changé à la main. */
     public const SENT_VIA = ['whatsapp', 'email', 'other', 'manual'];
 

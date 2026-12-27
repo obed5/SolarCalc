@@ -147,3 +147,4 @@ Limites connues : l'onduleur n'est pas nommé sur le schéma, car le calcul de c
 - v1 (2026) : Atelier Héliotechnique (archivé).
 - v2 (2026-12-20) : Planche Vive, validée et appliquée à toute l'application.
 - 2026-12-26 : tableau de bord orienté action (devis en attente, encaissements, liste « À faire », facturé/encaissé). Séries comparées : `--brand-series-1` / `--brand-series-2` (`#2F6FB5` / `#C77700` en Papier, `#4F8FDB` / `#C98500` en Planche), contrôlées pour le daltonisme et le contraste.
+- 2026-12-26 : tableau de bord, affaires réelles par défaut (démonstration à la demande : projet ou client marqué « démo »), chiffres cliquables vers la liste au même périmètre, avancement par projet (étude, devis, accord, facture, paiement), répartition par métier, période de 6 ou 12 mois.

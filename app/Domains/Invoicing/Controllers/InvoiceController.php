@@ -8,6 +8,7 @@ use App\Domains\Invoicing\Models\Invoice;
 use App\Domains\Invoicing\Models\InvoicePayment;
 use App\Domains\Invoicing\Services\CommercialDocumentPdf;
 use App\Domains\Invoicing\Services\InvoiceService;
+use App\Domains\Projects\Support\DemoData;
 use App\Domains\Quotations\Models\Quotation;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
@@ -36,16 +37,27 @@ class InvoiceController extends Controller
         $status = $request->string('status')->toString();
         if (in_array($status, Invoice::STATUSES, true)) {
             $query->where('status', $status);
+        } elseif ($status === 'unpaid') {
+            $query->where('status', '!=', 'cancelled')->where('balance_usd', '>', 0);
+        } else {
+            $status = '';
+        }
+        $withoutDemo = $request->has('demo') && ! $request->boolean('demo');
+        if ($withoutDemo) {
+            DemoData::exclude($query);
         }
 
         $totalsQuery = Invoice::query()->where('status', '!=', 'cancelled');
         if (! $user->isSuperAdmin()) {
             $totalsQuery->forOrganization((int) $user->organization_id);
         }
+        if ($withoutDemo) {
+            DemoData::exclude($totalsQuery);
+        }
 
         return Inertia::render('Invoices/Index', [
             'invoices' => $query->latest('issue_date')->latest('id')->paginate(15)->withQueryString(),
-            'filters' => ['status' => $status],
+            'filters' => ['status' => $status, 'without_demo' => $withoutDemo],
             'totals' => [
                 'invoiced_usd' => round((float) (clone $totalsQuery)->sum('total_ttc_usd'), 2),
                 'collected_usd' => round((float) (clone $totalsQuery)->sum('amount_paid_usd'), 2),

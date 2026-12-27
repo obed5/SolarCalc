@@ -30,10 +30,12 @@ export function MonthlySalesChart({ data }: { data: MonthlySales[] }) {
     const max = Math.max(...data.flatMap((d) => [d.invoiced_usd, d.collected_usd]));
 
     if (max <= 0) {
-        return <p className="px-5 py-10 text-center text-xs text-muted">Aucune facture ni aucun paiement sur les six derniers mois.</p>;
+        return <p className="px-5 py-10 text-center text-xs text-muted">Aucune facture ni aucun paiement sur les {data.length} derniers mois.</p>;
     }
 
     const top = niceCeiling(max);
+    const columns = { gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` };
+    const total = (key: (typeof SERIES)[number]['key']) => data.reduce((sum, d) => sum + d[key], 0);
 
     return (
         <div className="p-5">
@@ -41,7 +43,7 @@ export function MonthlySalesChart({ data }: { data: MonthlySales[] }) {
                 {SERIES.map((s) => (
                     <li key={s.key} className="flex items-center gap-1.5">
                         <span aria-hidden="true" className="h-2.5 w-2.5" style={{ background: s.color }} />
-                        {s.label}
+                        {s.label} : <span className="font-semibold tabular-nums">{formatMoney(total(s.key))}</span>
                     </li>
                 ))}
             </ul>
@@ -57,7 +59,7 @@ export function MonthlySalesChart({ data }: { data: MonthlySales[] }) {
                         {['0%', '50%', '100%'].map((position) => (
                             <span key={position} className="absolute inset-x-0 border-t border-border" style={{ top: position }} />
                         ))}
-                        <div className="absolute inset-0 grid grid-cols-6">
+                        <div className="absolute inset-0 grid" style={columns}>
                             {data.map((d, index) => (
                                 <div key={d.month} className="group relative flex h-full items-end justify-center gap-0.5 hover:bg-text/5">
                                     {SERIES.map((s) => (
@@ -69,7 +71,7 @@ export function MonthlySalesChart({ data }: { data: MonthlySales[] }) {
                                     ))}
                                     <div
                                         className={`pointer-events-none absolute top-0 z-10 hidden border border-border-strong bg-surface-raised px-3 py-2 text-xs whitespace-nowrap text-text group-hover:block ${
-                                            index < 3 ? 'left-0' : 'right-0'
+                                            index < data.length / 2 ? 'left-0' : 'right-0'
                                         }`}
                                     >
                                         <div className="mb-1 font-semibold">{monthLabel(d.month, 'long')}</div>
@@ -84,9 +86,12 @@ export function MonthlySalesChart({ data }: { data: MonthlySales[] }) {
                             ))}
                         </div>
                     </div>
-                    <div className="mt-2 grid grid-cols-6 text-center text-[11px] text-muted">
-                        {data.map((d) => (
-                            <span key={d.month}>{monthLabel(d.month, 'short')}</span>
+                    <div className="mt-2 grid text-center text-[11px] text-muted" style={columns}>
+                        {data.map((d, index) => (
+                            // Au-delà de six mois, un libellé sur deux sur petit écran.
+                            <span key={d.month} className={data.length > 6 && index % 2 === 0 ? 'invisible sm:visible' : undefined}>
+                                {monthLabel(d.month, 'short')}
+                            </span>
                         ))}
                     </div>
                 </div>

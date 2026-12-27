@@ -442,6 +442,7 @@ export function KpiCard({
     sublabel,
     tone = 'primary',
     icon: Icon,
+    href,
     className = '',
 }: {
     label: string;
@@ -450,10 +451,12 @@ export function KpiCard({
     sublabel?: string;
     tone?: SemanticTone;
     icon?: React.ComponentType<{ className?: string }>;
+    /** Liste détaillée derrière le chiffre : toute la carte devient un lien. */
+    href?: string;
     className?: string;
 }) {
-    return (
-        <div className={`border border-border bg-surface p-4 ${className}`}>
+    const content = (
+        <>
             <div className="flex items-start justify-between gap-2">
                 <span className="mono-label flex items-center gap-1.5">
                     <span aria-hidden="true" className={`inline-block h-2 w-2 ${kpiMarkStyles[tone]}`} />
@@ -466,7 +469,16 @@ export function KpiCard({
                 {unit && <span className="font-mono text-xs font-medium tracking-normal text-muted">{unit}</span>}
             </div>
             {sublabel && <div className="mt-1.5 text-xs text-muted">{sublabel}</div>}
-        </div>
+        </>
+    );
+    const box = `border border-border bg-surface p-4 ${className}`;
+
+    return href ? (
+        <Link href={href} className={`block transition hover:border-primary hover:bg-surface-raised ${box}`}>
+            {content}
+        </Link>
+    ) : (
+        <div className={box}>{content}</div>
     );
 }
 

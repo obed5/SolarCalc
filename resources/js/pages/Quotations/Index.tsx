@@ -16,7 +16,8 @@ import {
 } from '@/components/ui/Primitives';
 import { QUOTATION_STATUS_META, formatDate, formatMoney, formatNumber } from '@/lib/format';
 import type { Paginated, ProjectActivity, SharedPageProps } from '@/types';
-import { hasPermission, routeUrl } from '@/lib/ziggy';
+import { hasPermission, routeUrl, salesListUrl } from '@/lib/ziggy';
+import { DemoFilterNote } from '@/components/domain/DemoFilterNote';
 
 interface QuotationSummary {
     id: number;
@@ -42,10 +43,12 @@ const DEFAULT_TITLES: Record<ProjectActivity, string> = {
 
 export default function QuotationsIndex({
     quotations,
+    filters,
     projects,
     latestRate,
 }: {
     quotations: Paginated<QuotationSummary>;
+    filters: { status: string; without_demo: boolean };
     projects: Array<{ id: number; reference: string; name: string; activity: ProjectActivity }>;
     latestRate: number;
 }) {
@@ -98,13 +101,37 @@ export default function QuotationsIndex({
         >
             <Head title="Devis USD / CDF" />
 
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                <DemoFilterNote active={filters.without_demo} href={salesListUrl('quotations.index', { status: filters.status })} />
+                <div className="ml-auto w-56">
+                    <SelectField
+                        label="Statut"
+                        value={filters.status}
+                        onChange={(e) =>
+                            router.get(
+                                salesListUrl('quotations.index', { status: e.target.value, withoutDemo: filters.without_demo }),
+                                {},
+                                { preserveState: true }
+                            )
+                        }
+                    >
+                        <option value="">Tous</option>
+                        {Object.entries(QUOTATION_STATUS_META).map(([k, v]) => (
+                            <option key={k} value={k}>
+                                {v.label}
+                            </option>
+                        ))}
+                    </SelectField>
+                </div>
+            </div>
+
             <Card className="overflow-hidden" accentTop>
                 <div className="overflow-x-auto">
                     {quotations.data.length === 0 ? (
                         <div className="p-6">
                             <EmptyState
                                 icon={FileSpreadsheet}
-                                title="Aucun devis enregistré"
+                                title={filters.status || filters.without_demo ? 'Aucun devis ne correspond à ce filtre' : 'Aucun devis enregistré'}
                                 description="Créez un devis multi-devises USD/CDF et pré-remplissez automatiquement la nomenclature depuis vos études."
                                 action={
                                     canManage && projects.length > 0 && (

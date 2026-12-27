@@ -4,7 +4,8 @@ import AppLayout from '@/layouts/AppLayout';
 import { Badge, Card, EmptyState, KpiCard, Pagination, SelectField } from '@/components/ui/Primitives';
 import { INVOICE_STATUS_META, formatMoney } from '@/lib/format';
 import type { Paginated } from '@/types';
-import { routeUrl } from '@/lib/ziggy';
+import { routeUrl, salesListUrl } from '@/lib/ziggy';
+import { DemoFilterNote } from '@/components/domain/DemoFilterNote';
 
 interface InvoiceSummary {
     id: number;
@@ -22,13 +23,15 @@ interface InvoiceSummary {
 
 const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
 
+const listUrl = (status: string, withoutDemo: boolean) => salesListUrl('invoices.index', { status, withoutDemo });
+
 export default function InvoicesIndex({
     invoices,
     filters,
     totals,
 }: {
     invoices: Paginated<InvoiceSummary>;
-    filters: { status: string };
+    filters: { status: string; without_demo: boolean };
     totals: { invoiced_usd: number; collected_usd: number; outstanding_usd: number; overdue_count: number };
 }) {
     const today = new Date().toISOString().slice(0, 10);
@@ -44,14 +47,16 @@ export default function InvoicesIndex({
                 <KpiCard label="Factures échues" value={String(totals.overdue_count)} tone={totals.overdue_count > 0 ? 'danger' : 'neutral'} sublabel="solde > 0 et échéance dépassée" />
             </div>
 
-            <div className="mb-3 flex justify-end">
-                <div className="w-56">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+                <DemoFilterNote active={filters.without_demo} href={listUrl(filters.status, false)} />
+                <div className="ml-auto w-56">
                     <SelectField
                         label="Statut"
                         value={filters.status}
-                        onChange={(e) => router.get(routeUrl('invoices.index'), e.target.value ? { status: e.target.value } : {}, { preserveState: true })}
+                        onChange={(e) => router.get(listUrl(e.target.value, filters.without_demo), {}, { preserveState: true })}
                     >
                         <option value="">Tous</option>
+                        <option value="unpaid">Reste à encaisser</option>
                         {Object.entries(INVOICE_STATUS_META).map(([k, v]) => (
                             <option key={k} value={k}>
                                 {v.label}
@@ -66,7 +71,7 @@ export default function InvoicesIndex({
                     <div className="p-6">
                         <EmptyState
                             icon={Receipt}
-                            title="Aucune facture"
+                            title={filters.status ? 'Aucune facture dans cet état' : 'Aucune facture'}
                             description="Une facture se crée depuis un devis accepté par le client (bouton « Convertir en facture » sur le devis)."
                         />
                     </div>

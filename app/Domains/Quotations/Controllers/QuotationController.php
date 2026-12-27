@@ -6,6 +6,7 @@ namespace App\Domains\Quotations\Controllers;
 
 use App\Domains\EquipmentCatalog\Models\EquipmentItem;
 use App\Domains\Projects\Models\Project;
+use App\Domains\Projects\Support\DemoData;
 use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Quotations\Models\QuotationItem;
 use App\Domains\Quotations\Services\QuotationConsistencyService;
@@ -39,6 +40,16 @@ class QuotationController extends Controller
         if (! $user->isSuperAdmin()) {
             $query->forOrganization((int) $user->organization_id);
         }
+        $status = $request->string('status')->toString();
+        if (in_array($status, Quotation::STATUSES, true)) {
+            $query->where('status', $status);
+        } else {
+            $status = '';
+        }
+        $withoutDemo = $request->has('demo') && ! $request->boolean('demo');
+        if ($withoutDemo) {
+            DemoData::exclude($query);
+        }
 
         $projectsQuery = Project::query()->orderByDesc('updated_at');
         if (! $user->isSuperAdmin()) {
@@ -47,6 +58,7 @@ class QuotationController extends Controller
 
         return Inertia::render('Quotations/Index', [
             'quotations' => $query->latest('updated_at')->paginate(15)->withQueryString(),
+            'filters' => ['status' => $status, 'without_demo' => $withoutDemo],
             'projects' => $projectsQuery->get(['id', 'reference', 'name', 'activity']),
             'latestRate' => $user->organization_id ? $this->service->latestUsdCdfRate((int) $user->organization_id) : 2850.0,
         ]);
