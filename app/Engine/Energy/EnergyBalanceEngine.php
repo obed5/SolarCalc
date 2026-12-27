@@ -12,7 +12,7 @@ final class EnergyBalanceEngine
 {
     public function calculate(EnergyBalanceInput $input): EngineResult
     {
-        $issues = new IssueCollection();
+        $issues = new IssueCollection;
 
         if (count($input->appliances) === 0) {
             $issues->addMissingData(
@@ -56,6 +56,7 @@ final class EnergyBalanceEngine
                     'INVALID_APPLIANCE_POWER',
                     "Puissance ou quantité invalide pour « {$app->name} »."
                 );
+
                 continue;
             }
             if ($app->dailyHours < 0 || $app->dailyHours > 24) {
@@ -63,6 +64,7 @@ final class EnergyBalanceEngine
                     'INVALID_DAILY_HOURS',
                     "Durée quotidienne hors bornes [0, 24h] pour « {$app->name} »."
                 );
+
                 continue;
             }
             $pf = $app->loadType === 'DC' ? 1.0 : $app->powerFactor;
@@ -71,6 +73,7 @@ final class EnergyBalanceEngine
                     'INVALID_POWER_FACTOR',
                     "Facteur de puissance cos(φ) invalide ({$app->powerFactor}) pour « {$app->name} »."
                 );
+
                 continue;
             }
 
@@ -298,7 +301,7 @@ final class EnergyBalanceEngine
                 'variables' => 'P_i [W], N_i (qté), ku_i (utilisation), ks_i (simultanéité), cos φ_i [-]',
                 'validity_conditions' => '0 < ku, ks, cos φ ≤ 1.',
                 'limits' => 'La pointe de démarrage suppose un démarrage non simultané du plus gros moteur.',
-                'standard_ref' => 'IEC 60364-3',
+                'standard_ref' => 'IEC 60364-1',
             ],
             [
                 'code' => 'ENERGY_DAILY_ANNUAL',
@@ -307,7 +310,7 @@ final class EnergyBalanceEngine
                 'variables' => 't_i [h/j], j_sem,i [1..7 j/sem], E_j [Wh/j], E_an [kWh/an]',
                 'validity_conditions' => 'Profil hebdomadaire moyen stationnaire.',
                 'limits' => 'Ne modélise pas les variations saisonnières de climatisation/chauffage.',
-                'standard_ref' => 'IEC 62548-1',
+                'standard_ref' => 'IEC TS 62257-100 (cadre)',
             ],
         ];
     }

@@ -32,7 +32,7 @@ final class BatterySizingEngine
 
     public function calculate(BatterySizingInput $input): EngineResult
     {
-        $issues = new IssueCollection();
+        $issues = new IssueCollection;
         $blocking = false;
 
         if ($input->dailyEnergyWh === null || $input->dailyEnergyWh <= 0) {
@@ -226,7 +226,7 @@ final class BatterySizingEngine
                     'variables' => 'E_jour [Wh/j], J_aut [j], DoD [-], η_RT [-], η_ond [-], U_bus [V]',
                     'validity_conditions' => 'DoD et rendements conformes à la fiche constructeur (LFP ~80-90 %, Plomb ≤ 50 %).',
                     'limits' => 'Ne modélise pas le vieillissement calendaire ni la résistance interne en fin de vie.',
-                    'standard_ref' => 'IEC 62619 / IEC 61427',
+                    'standard_ref' => 'IEC 61427-1 (cadre)',
                 ],
             ],
         );

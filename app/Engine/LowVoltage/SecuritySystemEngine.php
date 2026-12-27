@@ -86,7 +86,7 @@ final class SecuritySystemEngine
         $cableM = (float) ceil(round(array_sum(array_map(static fn (array $d): float => $d['quantity'] * $d['avg_cable_m'], $devices)) * (1 + $input->cableSlackPct / 100), 6));
 
         if ($input->system === 'fire_detection') {
-            $issues->addWarning('FIRE_DESIGN', 'Le nombre et l\'emplacement des détecteurs, déclencheurs et sirènes ne sont pas vérifiés ici : ils doivent être fixés et validés par un professionnel qualifié selon la réglementation applicable (EN 54-14 ou équivalent). Le câble doit résister au feu là où elle l\'exige.');
+            $issues->addWarning('FIRE_DESIGN', 'Le nombre et l\'emplacement des détecteurs, déclencheurs et sirènes ne sont pas vérifiés ici : ils doivent être fixés et validés par un professionnel qualifié selon la réglementation applicable (CEN/TS 54-14 ou équivalent). Le câble doit résister au feu là où elle l\'exige.');
         }
         if ($input->system === 'access_control') {
             $issues->addWarning('EMERGENCY_EXIT', 'Chaque porte d\'évacuation doit s\'ouvrir librement de l\'intérieur, même sans courant et en cas d\'alarme incendie.');
@@ -136,6 +136,13 @@ final class SecuritySystemEngine
     /** @param array<string, mixed> $outputs */
     private function result(SecuritySystemInput $input, IssueCollection $issues, array $outputs, bool $blocking = false): EngineResult
     {
+        $standard = match ($input->system) {
+            'access_control' => 'IEC 60839-11-2 (cadre)',
+            'intrusion_alarm' => 'EN 50131-1 (cadre)',
+            'fire_detection' => 'EN 54-4 (cadre)',
+            default => 'IEC 62820-3-1 (cadre)',
+        };
+
         return new EngineResult(
             moduleType: $input->system,
             status: $issues->resolveStatus($blocking),
@@ -154,12 +161,14 @@ final class SecuritySystemEngine
                     'expression' => 'C = 1,25 × (I_repos · t_repos + I_action · t_action)',
                     'variables' => 'I [A], t [h], C [Ah]',
                     'limits' => 'Courants à relever sur les fiches ; température ambiante normale.',
+                    'standard_ref' => $standard,
                 ],
                 [
                     'code' => 'SUPPLY_CURRENT',
                     'name' => 'Courant de l\'alimentation',
                     'expression' => 'I = I_action + 0,8 · C_installée / 24',
                     'variables' => 'C_installée [Ah]',
+                    'standard_ref' => $standard,
                 ],
             ],
         );

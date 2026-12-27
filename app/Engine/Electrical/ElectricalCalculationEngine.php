@@ -17,7 +17,7 @@ final class ElectricalCalculationEngine
 
     public function calculate(ElectricalStudyInput $input, NormProfileData $norm): EngineResult
     {
-        $issues = new IssueCollection();
+        $issues = new IssueCollection;
 
         if (count($input->circuits) === 0 && $input->earthing === null) {
             $issues->addMissingData('NO_CIRCUITS', 'Aucun circuit électrique défini pour ce bâtiment.');
@@ -93,7 +93,7 @@ final class ElectricalCalculationEngine
                     'variables' => 'b = 2 (DC/1~) ou √3 (3~), L [m], S [mm²], X = 0,08 mΩ/m',
                     'validity_conditions' => 'BT ≤ 1 000 V AC / 1 500 V DC selon mode de pose et isolant déclarés.',
                     'limits' => 'Valider sur fiche câble constructeur ; Icc calculé par méthode simplifiée des impédances.',
-                    'standard_ref' => $norm->standardReference,
+                    'standard_ref' => 'IEC 60364-5-52 / IEC 60364-4-43 / IEC 60909-0',
                 ],
                 [
                     'code' => 'IEC_60364_4_41_EARTH',

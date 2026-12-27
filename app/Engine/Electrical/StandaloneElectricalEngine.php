@@ -26,7 +26,7 @@ final class StandaloneElectricalEngine
      */
     public function calculateDc(array $params, NormProfileData $norm): EngineResult
     {
-        $issues = new IssueCollection();
+        $issues = new IssueCollection;
 
         $voltageV = isset($params['voltage_v']) && $params['voltage_v'] !== '' ? (float) $params['voltage_v'] : null;
         $currentA = isset($params['current_a']) && $params['current_a'] !== '' ? (float) $params['current_a'] : null;
@@ -68,6 +68,7 @@ final class StandaloneElectricalEngine
             $voltageV = $currentA * $resistanceOhm;
         } else {
             $issues->addMissingData('INSUFFICIENT_DC_INPUTS', 'Renseignez au moins deux grandeurs positives parmi Tension (V), Courant (A), Puissance (W) ou Résistance (Ω).');
+
             return $this->emptyResult('standalone_dc', $params, $issues, $this->dcFormulas());
         }
 
@@ -178,7 +179,7 @@ final class StandaloneElectricalEngine
      */
     public function calculateInstallation(string $kind, array $params, NormProfileData $norm): EngineResult
     {
-        $issues = new IssueCollection();
+        $issues = new IssueCollection;
 
         return match ($kind) {
             'lighting' => $this->calcLighting($params, $norm, $issues),
@@ -189,6 +190,7 @@ final class StandaloneElectricalEngine
             'surge_protection' => $this->calcSurgeProtection($params, $norm, $issues),
             default => $this->emptyResult('standalone_installation', $params, (static function (IssueCollection $ic) use ($kind): IssueCollection {
                 $ic->addError('UNKNOWN_INSTALL_CALC', "Calculateur d'installation inconnu : {$kind}.");
+
                 return $ic;
             })($issues), []),
         };
@@ -197,7 +199,7 @@ final class StandaloneElectricalEngine
     /** @param array<string, mixed> $params */
     private function calculateAc(array $params, NormProfileData $norm, bool $isThreePhase): EngineResult
     {
-        $issues = new IssueCollection();
+        $issues = new IssueCollection;
         $moduleType = $isThreePhase ? 'standalone_ac_3p' : 'standalone_ac_1p';
 
         $voltageV = (float) ($params['voltage_v'] ?? ($isThreePhase ? $norm->nominalVoltageTriV : $norm->nominalVoltageMonoV));
@@ -215,6 +217,7 @@ final class StandaloneElectricalEngine
 
         if ($voltageV <= 0 || $pf <= 0 || $pf > 1.0) {
             $issues->addError('INVALID_AC_PARAMS', 'Tension doit être > 0 V et facteur de puissance cos(φ) dans ]0, 1].');
+
             return $this->emptyResult($moduleType, $params, $issues, $this->acFormulas($isThreePhase));
         }
 
@@ -231,6 +234,7 @@ final class StandaloneElectricalEngine
             $currentA = $apparentVa / ($sqrt3 * $voltageV);
         } else {
             $issues->addMissingData('INSUFFICIENT_AC_INPUTS', 'Renseignez Puissance active (W), Courant (A) ou Puissance apparente (VA).');
+
             return $this->emptyResult($moduleType, $params, $issues, $this->acFormulas($isThreePhase));
         }
 
@@ -350,6 +354,7 @@ final class StandaloneElectricalEngine
 
         if ($kTotal <= 0) {
             $issues->addError('AMBIENT_TEMP_EXCEEDED', "Température ambiante ({$ambientTempC} °C) incompatible avec l'isolant {$insulation}.");
+
             return ['recommended_section_mm2' => 0.0, 'is_compliant' => false];
         }
 
@@ -432,6 +437,7 @@ final class StandaloneElectricalEngine
 
         if ($areaM2 <= 0 || $targetLux <= 0 || $lampLumens <= 0 || $lampPowerW <= 0) {
             $issues->addMissingData('INVALID_LIGHTING_INPUT', 'Surface (m²), éclairement cible (lux), flux (lm) et puissance luminaire (W) doivent être positifs.');
+
             return $this->emptyResult('standalone_lighting', $params, $issues, []);
         }
 
@@ -489,7 +495,7 @@ final class StandaloneElectricalEngine
                 'variables' => 'E_lux [lx], S [m²], Cu [-], MF [-], Φ [lm]',
                 'validity_conditions' => 'Éclairage intérieur uniforme sur plan utile horizontal.',
                 'limits' => 'Pour projets tertiaires/industriels précis, valider par simulation photométrique (DIALux/Relux).',
-                'standard_ref' => 'EN 12464-1 / '.$norm->code,
+                'standard_ref' => 'EN 12464-1 / ISO/CIE 8995-1',
             ]],
         );
     }
@@ -553,7 +559,7 @@ final class StandaloneElectricalEngine
                 'variables' => 'N_socles, N_max = 8 (1,5 mm²/16 A) ou 12 (2,5 mm²/20 A)',
                 'validity_conditions' => 'Prises confort 16 A 2P+T sous 230 V.',
                 'limits' => 'Les appareils > 2 000 W (four, lave-linge, climatiseur) exigent un circuit spécialisé dédié.',
-                'standard_ref' => $norm->standardReference,
+                'standard_ref' => 'IEC 60364-4-41 / NF C 15-100 (indicatif)',
             ]],
         );
     }
@@ -570,6 +576,7 @@ final class StandaloneElectricalEngine
 
         if ($powerW <= 0) {
             $issues->addMissingData('MISSING_POWER', 'Puissance de la charge spécialisée requise (> 0 W).');
+
             return $this->emptyResult('standalone_specialized', $params, $issues, []);
         }
 
@@ -631,6 +638,7 @@ final class StandaloneElectricalEngine
 
         if ($totalInstalledW <= 0) {
             $issues->addMissingData('MISSING_INSTALLED_POWER', 'Puissance installée totale requise (> 0 W).');
+
             return $this->emptyResult('standalone_panel_board', $params, $issues, []);
         }
 
@@ -672,7 +680,7 @@ final class StandaloneElectricalEngine
                 'variables' => 'P_inst [W], ks [-], r (réserve), cos φ [-], U [V]',
                 'validity_conditions' => 'Charge équilibrée en triphasé ; prévoir minimum 20 % de modules libres en coffret.',
                 'limits' => 'Vérifier la sélectivité amont/aval et le pouvoir de coupure Icu selon le transformateur amont.',
-                'standard_ref' => 'IEC 61439 / '.$norm->code,
+                'standard_ref' => 'IEC 60364-1 / IEC 61439-3',
             ]],
         );
     }
@@ -700,6 +708,7 @@ final class StandaloneElectricalEngine
             $issues->addAssumption('EARTHING_EST', 'Estimation préliminaire Rt ≈ (ρ/L)/n × k_couplage — mesure tellurométrique obligatoire sur site.');
         } else {
             $issues->addMissingData('MISSING_EARTH_INPUT', 'Renseignez la résistance mesurée (Ω) ou la résistivité du sol (Ω·m).');
+
             return $this->emptyResult('standalone_earthing_rcd', $params, $issues, []);
         }
 
@@ -797,7 +806,7 @@ final class StandaloneElectricalEngine
                 'variables' => 'Ng [impacts/km²/an], L_PV [m], Voc_froid [V]',
                 'validity_conditions' => 'Installations BT et PV exposées aux surtensions atmosphériques.',
                 'limits' => 'Ne remplace pas une analyse de risque foudre complète selon IEC 62305-2.',
-                'standard_ref' => 'IEC 62305-2 / IEC 61643-31',
+                'standard_ref' => 'IEC 61643-32 / IEC 62305-2',
             ]],
         );
     }
@@ -834,7 +843,7 @@ final class StandaloneElectricalEngine
                 'variables' => 'U [V], I [A], R [Ω], P [W], t [h], E [Wh]',
                 'validity_conditions' => 'Régime continu établi, charge résistive ou puissance équivalente.',
                 'limits' => 'Ne tient pas compte des transitoires inductifs à la coupure.',
-                'standard_ref' => 'IEC 60027',
+                'standard_ref' => 'Loi physique (IEC 60364-5-52 pour le câble)',
             ],
             [
                 'code' => 'DC_VDROP_IEC',

@@ -12,7 +12,7 @@ final class PvSizingEngine
 {
     public function calculate(PvSizingInput $input): EngineResult
     {
-        $issues = new IssueCollection();
+        $issues = new IssueCollection;
         $blocking = false;
 
         if ($input->dailyEnergyWh === null || $input->dailyEnergyWh <= 0) {
@@ -207,7 +207,7 @@ final class PvSizingEngine
                     'variables' => 'E_jour [Wh/j], HSP [h/j], PR [-], P_panneau [Wc]',
                     'validity_conditions' => 'HSP > 0 issue d\'une source météorologique identifiée ; 0,20 < PR ≤ 0,95.',
                     'limits' => 'Moyenne annuelle ; compléter par simulation horaire 8 760 h et étude d\'ombrage 3D si masques proches.',
-                    'standard_ref' => 'IEC 61724 / IEC 62548-1',
+                    'standard_ref' => 'IEC 61724-1 (ratio de performance)',
                 ],
             ],
         );

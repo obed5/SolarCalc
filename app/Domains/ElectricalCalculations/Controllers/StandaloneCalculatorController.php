@@ -9,6 +9,9 @@ use App\Domains\SolarSizing\Services\StudyRunnerService;
 use App\Engine\Electrical\StandaloneElectricalEngine;
 use App\Engine\Solar\ChargeControllerSizingEngine;
 use App\Engine\Solar\DTO\ChargeControllerInput;
+use App\Engine\Standards\StandardsLibrary;
+use App\Engine\Support\EngineResult;
+use App\Engine\Support\NormProfileData;
 use App\Engine\Support\UnitConverter;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -95,6 +98,7 @@ class StandaloneCalculatorController extends Controller
             $to = (string) ($params['to_unit'] ?? 'kW');
             try {
                 $converted = UnitConverter::convert($value, $from, $to);
+
                 return response()->json([
                     'status' => 'valid',
                     'outputs' => ['value' => $value, 'from_unit' => $from, 'to_unit' => $to, 'converted' => $converted],
@@ -137,7 +141,7 @@ class StandaloneCalculatorController extends Controller
                 controllerBatteryVoltageV: isset($params['controller_battery_v']) && $params['controller_battery_v'] !== '' ? (float) $params['controller_battery_v'] : null,
             ), $norm);
 
-            return response()->json($result->toArray());
+            return $this->respond($result, $norm);
         }
 
         $result = match ($validated['calculator']) {
@@ -147,6 +151,11 @@ class StandaloneCalculatorController extends Controller
             default => $this->electricalEngine->calculateInstallation($validated['calculator'], $params, $norm),
         };
 
-        return response()->json($result->toArray());
+        return $this->respond($result, $norm);
+    }
+
+    private function respond(EngineResult $result, NormProfileData $norm): JsonResponse
+    {
+        return response()->json([...$result->toArray(), 'standards' => StandardsLibrary::forModule($result->moduleType, $norm->code)]);
     }
 }

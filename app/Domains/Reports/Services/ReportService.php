@@ -13,10 +13,12 @@ use App\Domains\Quotations\Models\Quotation;
 use App\Domains\Reports\Models\Report;
 use App\Domains\SolarSizing\Models\CalculationRun;
 use App\Engine\Electrical\RoomElectricalEngine;
+use App\Engine\Standards\StandardsLibrary;
 use App\Engine\Support\EngineVersion;
 use App\Models\User;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -84,7 +86,7 @@ class ReportService
 
         $html = $this->wrapDocumentHtml($project, $reportType, $buildingsHtml, $quotationHtml, $issuesHtml);
 
-        $options = new Options();
+        $options = new Options;
         $options->set('isRemoteEnabled', false);
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html);
@@ -130,7 +132,7 @@ class ReportService
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<string, CalculationRun>  $runs
+     * @param  Collection<string, CalculationRun>  $runs
      * @param  array<int, string>  $sections
      */
     private function renderRoomSection(CalculationRun $run): string
@@ -164,9 +166,9 @@ class ReportService
             $o = $runs['energy_balance']->outputs_json;
             $html .= "<h3>Bilan énergétique (v{$runs['energy_balance']->version_number})</h3>
             <table><tr><th>Conso. jour</th><th>Conso. an</th><th>Puissance appelée</th><th>Pointe démarrage</th><th>Part nocturne</th></tr>
-            <tr><td>".($o['daily_energy_kwh'] ?? '—')." kWh/j</td><td>".($o['annual_energy_kwh'] ?? '—')." kWh/an</td>
-            <td>".($o['active_demand_power_w'] ?? '—')." W</td><td>".($o['peak_startup_power_w'] ?? '—')." W</td>
-            <td>".($o['night_share_pct'] ?? '—')."%</td></tr></table>";
+            <tr><td>".($o['daily_energy_kwh'] ?? '—').' kWh/j</td><td>'.($o['annual_energy_kwh'] ?? '—').' kWh/an</td>
+            <td>'.($o['active_demand_power_w'] ?? '—').' W</td><td>'.($o['peak_startup_power_w'] ?? '—').' W</td>
+            <td>'.($o['night_share_pct'] ?? '—').'%</td></tr></table>';
         }
 
         if (in_array('solar', $sections, true) && ($runs->has('pv_sizing') || $runs->has('battery_sizing') || $runs->has('charge_controller'))) {
@@ -187,17 +189,17 @@ class ReportService
             $verdict = ! empty($c['is_compatible']) ? 'COMPATIBLE' : 'NON COMPATIBLE';
             $html .= "<h3>Compatibilité Strings / Onduleur / BMS (IEC 62548)</h3>
             <table><tr><th>Verdict</th><th>Voc froid</th><th>Vmpp chaud</th><th>Impp / MPPT</th><th>Ratio DC/AC</th></tr>
-            <tr><td><strong>{$verdict}</strong></td><td>".($c['voc_cold_string_v'] ?? '—')." V</td><td>".($c['vmpp_hot_string_v'] ?? '—')." V</td>
-            <td>".($c['impp_per_mppt_a'] ?? '—')." A</td><td>".($c['dc_ac_ratio'] ?? '—')."</td></tr></table>";
+            <tr><td><strong>{$verdict}</strong></td><td>".($c['voc_cold_string_v'] ?? '—').' V</td><td>'.($c['vmpp_hot_string_v'] ?? '—').' V</td>
+            <td>'.($c['impp_per_mppt_a'] ?? '—').' A</td><td>'.($c['dc_ac_ratio'] ?? '—').'</td></tr></table>';
         }
 
         if (in_array('simulation', $sections, true) && $runs->has('hourly_simulation')) {
             $s = $runs['hourly_simulation']->outputs_json;
-            $html .= "<h3>Simulation énergétique horaire (".e((string) ($s['horizon'] ?? '24h')).")</h3>
+            $html .= '<h3>Simulation énergétique horaire ('.e((string) ($s['horizon'] ?? '24h')).')</h3>
             <table><tr><th>Prod. PV</th><th>Charge</th><th>Autoconsommation</th><th>Autonomie</th><th>SOC min</th><th>ENS (déficit)</th></tr>
-            <tr><td>".($s['total_pv_kwh'] ?? '—')." kWh</td><td>".($s['total_load_kwh'] ?? '—')." kWh</td>
-            <td>".($s['self_consumption_pct'] ?? '—')."%</td><td>".($s['autonomy_rate_pct'] ?? '—')."%</td>
-            <td>".($s['min_soc_observed_pct'] ?? '—')."%</td><td>".($s['ens_kwh'] ?? '—')." kWh</td></tr></table>";
+            <tr><td>'.($s['total_pv_kwh'] ?? '—').' kWh</td><td>'.($s['total_load_kwh'] ?? '—').' kWh</td>
+            <td>'.($s['self_consumption_pct'] ?? '—').'%</td><td>'.($s['autonomy_rate_pct'] ?? '—').'%</td>
+            <td>'.($s['min_soc_observed_pct'] ?? '—').'%</td><td>'.($s['ens_kwh'] ?? '—').' kWh</td></tr></table>';
         }
 
         if (in_array('electrical', $sections, true) && $runs->has('electrical_calc')) {
@@ -253,6 +255,20 @@ class ReportService
             }
         }
 
+        $standardRows = '';
+        foreach ($runs as $mod => $run) {
+            foreach ($run->standards as $s) {
+                $standardRows .= '<tr><td><strong>'.e(StandardsLibrary::label((string) $mod)).'</strong></td>'
+                    .'<td>'.e($s['code']).'</td><td>'.e($s['edition']).'</td>'
+                    .'<td>'.e($s['use']).'</td><td>'.e($s['role_label']).'</td></tr>';
+            }
+        }
+        if ($standardRows !== '') {
+            $html .= "<h3>Normes de référence de chaque calcul</h3>
+            <table><tr><th>Calcul</th><th>Norme</th><th>Édition</th><th>Sert à</th><th>Statut</th></tr>{$standardRows}</table>
+            <p class='muted'>« À vérifier par vous » : exigence que le logiciel ne contrôle pas. Le texte officiel de la norme fait foi.</p>";
+        }
+
         $formulaRows = '';
         foreach ($runs as $mod => $run) {
             foreach (($run->formulas_json ?? []) as $f) {
@@ -282,9 +298,9 @@ class ReportService
         <p class='muted'>Taux USD/CDF figé : 1 USD = ".number_format($q->exchange_rate_usd_cdf, 2)." CDF · Marge {$q->margin_pct}% · Remise {$q->discount_pct}% · TVA {$q->tax_pct}%</p>
         <table><tr><th>Désignation</th><th>Unité</th><th>Qté</th><th>P.U. (USD)</th><th>Total (USD)</th></tr>{$rows}</table>
         <table class='totals'>
-            <tr><td>Main-d'œuvre : \$".number_format($q->labor_cost_usd, 2)." · Transport : \$".number_format($q->transport_cost_usd, 2)."</td><td><strong>Total HT :</strong> \$".number_format($q->total_ht_usd, 2)."</td></tr>
-            <tr><td><strong>TVA ({$q->tax_pct}%) :</strong> \$".number_format($q->tax_amount_usd, 2)."</td><td><strong>TOTAL TTC : \$".number_format($q->total_ttc_usd, 2).' / '.number_format($q->total_ttc_cdf, 0, ',', ' ')." CDF</strong></td></tr>
-        </table></div>";
+            <tr><td>Main-d'œuvre : \$".number_format($q->labor_cost_usd, 2).' · Transport : $'.number_format($q->transport_cost_usd, 2).'</td><td><strong>Total HT :</strong> $'.number_format($q->total_ht_usd, 2)."</td></tr>
+            <tr><td><strong>TVA ({$q->tax_pct}%) :</strong> \$".number_format($q->tax_amount_usd, 2).'</td><td><strong>TOTAL TTC : $'.number_format($q->total_ttc_usd, 2).' / '.number_format($q->total_ttc_cdf, 0, ',', ' ').' CDF</strong></td></tr>
+        </table></div>';
     }
 
     /** @param array<string, array<int, string>> $issues */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domains\Administration\Controllers\AdminController;
 use App\Domains\Buildings\Controllers\BuildingController;
 use App\Domains\ElectricalCalculations\Controllers\ElectricalStudyController;
+use App\Domains\ElectricalCalculations\Controllers\RoomElectricalController;
 use App\Domains\ElectricalCalculations\Controllers\StandaloneCalculatorController;
 use App\Domains\ElectricalDesign\Controllers\DiagramController;
 use App\Domains\EnergyConsumption\Controllers\ApplianceLibraryController;
@@ -12,15 +13,15 @@ use App\Domains\EnergyConsumption\Controllers\EnergyStudyController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentController;
 use App\Domains\EquipmentCatalog\Controllers\EquipmentSpreadsheetController;
 use App\Domains\Invoicing\Controllers\InvoiceController;
-use App\Domains\ElectricalCalculations\Controllers\RoomElectricalController;
 use App\Domains\LowVoltage\Controllers\LowVoltageStudyController;
-use App\Domains\SolarSizing\Controllers\QuickSizingController;
 use App\Domains\Projects\Controllers\ClientController;
 use App\Domains\Projects\Controllers\ProjectController;
 use App\Domains\Quotations\Controllers\QuotationController;
 use App\Domains\Reports\Controllers\ReportController;
 use App\Domains\Simulation\Controllers\SimulationController;
+use App\Domains\SolarSizing\Controllers\QuickSizingController;
 use App\Domains\SolarSizing\Controllers\SolarStudyController;
+use App\Domains\Standards\Controllers\StandardsController;
 use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -168,6 +169,12 @@ Route::middleware(['auth', 'org.context'])->group(function (): void {
     Route::get('/invoices/{invoice}/export/pdf', [InvoiceController::class, 'exportPdf'])
         ->middleware('throttle:exports')
         ->name('invoices.export.pdf');
+
+    // Livre des normes
+    Route::get('/standards', [StandardsController::class, 'index'])->name('standards.index');
+    Route::get('/standards/pdf', [StandardsController::class, 'pdf'])
+        ->middleware('throttle:exports')
+        ->name('standards.pdf');
 
     // Reports PDF
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');

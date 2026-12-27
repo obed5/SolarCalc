@@ -22,6 +22,7 @@ use App\Engine\Solar\BatterySizingEngine;
 use App\Engine\Solar\DTO\BatterySizingInput;
 use App\Engine\Solar\DTO\PvSizingInput;
 use App\Engine\Solar\PvSizingEngine;
+use App\Engine\Standards\StandardsLibrary;
 use App\Engine\Support\NormProfileData;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -380,7 +381,15 @@ class QuickSizingService
             $issues[] = ['severity' => 'error', 'module' => 'Onduleur', 'message' => $m];
         }
 
+        $standards = [];
+        foreach (['energy', 'pv', 'battery_result', 'compat'] as $key) {
+            if ($c[$key]) {
+                $standards[] = ['calculation' => StandardsLibrary::label($c[$key]->moduleType), 'standards' => StandardsLibrary::forModule($c[$key]->moduleType)];
+            }
+        }
+
         return [
+            'standards' => $standards,
             'energy' => [
                 'daily_energy_kwh' => isset($c['energy']->outputs['daily_energy_wh']) ? round((float) $c['energy']->outputs['daily_energy_wh'] / 1000, 2) : null,
                 'demand_power_w' => $c['energy']->outputs['active_demand_power_w'] ?? null,

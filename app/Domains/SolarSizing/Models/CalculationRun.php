@@ -7,7 +7,9 @@ namespace App\Domains\SolarSizing\Models;
 use App\Domains\Administration\Models\NormProfile;
 use App\Domains\Buildings\Models\Building;
 use App\Domains\Projects\Models\Project;
+use App\Engine\Standards\StandardsLibrary;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -42,6 +44,8 @@ class CalculationRun extends Model
         'created_at',
     ];
 
+    protected $appends = ['standards'];
+
     protected function casts(): array
     {
         return [
@@ -68,6 +72,16 @@ class CalculationRun extends Model
             if (empty($run->uuid)) {
                 $run->uuid = (string) Str::uuid();
             }
+        });
+    }
+
+    /** Normes figées au moment du calcul ; pour un calcul plus ancien, celles du livre actuel. */
+    protected function standards(): Attribute
+    {
+        return Attribute::get(function (): array {
+            $snapshot = json_decode((string) ($this->attributes['norm_profile_snapshot_json'] ?? ''), true) ?: [];
+
+            return $snapshot['standards'] ?? StandardsLibrary::forModule($this->attributes['module_type'] ?? null, $snapshot['code'] ?? null);
         });
     }
 

@@ -626,7 +626,7 @@ final class RoomElectricalEngine
                     'variables' => 'Ib [A], In [A], Iz [A], L [m], S [mm²]',
                     'validity_conditions' => 'Cuivre PVC, méthode B1, charge supposée en bout de circuit.',
                     'limits' => 'Court-circuit et sélectivité non vérifiés ici.',
-                    'standard_ref' => $norm->standardReference,
+                    'standard_ref' => 'IEC 60364-5-52 / IEC 60364-4-43',
                 ],
                 [
                     'code' => 'ROOM_RCD', 'name' => 'Calibre d\'un différentiel',

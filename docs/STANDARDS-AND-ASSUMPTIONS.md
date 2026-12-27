@@ -38,3 +38,12 @@ Chaque projet sélectionne un profil normatif explicite. Chaque exécution de ca
 Aucune section de câble, aucun calibre de disjoncteur/fusible et aucun schéma généré par SolarCalc ne doit être présenté comme universel :
 - Toute recommandation de câble affiche explicitement **métal (Cu/Al), isolant (PVC/XLPE), mode de pose (B1/B2/C/D/E), température ambiante, nombre de circuits groupés et limite de chute de tension retenue**.
 - Toute étude destinée à exécution chantier doit être vérifiée et signée par un **ingénieur électricien / photovoltaïque habilité** avec les fiches techniques constructeur réelles et les mesures terrain (ensoleillement, ombrage 3D, résistivité du sol, impédance de boucle).
+
+---
+
+## 4. Livre des normes
+
+- Source unique : `app/Engine/Standards/StandardsLibrary.php` (page `/standards`, version PDF `/standards/pdf`). Résumés rédigés pour l'application, jamais le texte officiel.
+- Chaque module de calcul y déclare ses normes avec un statut : règle appliquée, cadre de la méthode, à vérifier. Un calcul sans norme déclarée ne peut pas être enregistré, sauf l'analyse financière (`NON_NORMATIVE`).
+- Les normes sont figées avec chaque calcul dans `norm_profile_snapshot_json.standards`. Les calculs plus anciens affichent celles du livre actuel.
+- Pour mettre à jour une édition : vérifier la page de l'éditeur, puis modifier `edition`, `url` et `CHECKED_ON`.

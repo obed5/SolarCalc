@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Asleep,
+    Book as BookOpen,
     Box,
     Plug,
     Calculator,
@@ -299,6 +300,7 @@ export default function AppLayout({
             items: [
                 { label: 'Catalogue matériel', href: routeUrl('catalog.index'), icon: Box, activeMatch: '/catalog' },
                 { label: 'Bibliothèque d’appareils', href: routeUrl('appliance-library.index'), icon: Plug, activeMatch: '/appliance-library' },
+                { label: 'Livre des normes', href: routeUrl('standards.index'), icon: BookOpen, activeMatch: '/standards' },
                 { label: 'Rapports & exports', href: routeUrl('reports.index'), icon: Document, activeMatch: '/reports' },
             ],
         },

@@ -8,6 +8,7 @@ use App\Domains\Administration\Models\NormProfile;
 use App\Domains\Administration\Services\ActivityLogger;
 use App\Domains\Buildings\Models\Building;
 use App\Domains\SolarSizing\Models\CalculationRun;
+use App\Engine\Standards\StandardsLibrary;
 use App\Engine\Support\EngineResult;
 use App\Engine\Support\NormProfileData;
 use App\Models\User;
@@ -31,7 +32,7 @@ class StudyRunnerService
     public function toNormProfileData(?NormProfile $profile): NormProfileData
     {
         if (! $profile) {
-            return new NormProfileData();
+            return new NormProfileData;
         }
 
         $rules = $profile->rules_json ?? [];
@@ -73,7 +74,12 @@ class StudyRunnerService
         ?NormProfileData $normData = null,
         array $parentRunIds = [],
     ): CalculationRun {
-        return DB::transaction(function () use ($building, $result, $actor, $normData, $parentRunIds): CalculationRun {
+        $standards = StandardsLibrary::forModule($result->moduleType, $normData?->code);
+        if ($standards === [] && ! isset(StandardsLibrary::NON_NORMATIVE[$result->moduleType])) {
+            throw new \LogicException("Aucune norme déclarée pour le calcul « {$result->moduleType} » (StandardsLibrary).");
+        }
+
+        return DB::transaction(function () use ($building, $result, $actor, $normData, $parentRunIds, $standards): CalculationRun {
             $project = $building->project;
 
             $latestVersion = (int) CalculationRun::where('building_id', $building->id)
@@ -95,7 +101,7 @@ class StudyRunnerService
                 'is_current' => true,
                 'engine_version' => $result->engineVersion,
                 'norm_profile_id' => $project->norm_profile_id,
-                'norm_profile_snapshot_json' => $normData?->toArray(),
+                'norm_profile_snapshot_json' => [...($normData?->toArray() ?? []), 'standards' => $standards],
                 'status' => $result->status,
                 'inputs_json' => $result->inputs,
                 'units_json' => $result->units,

@@ -265,6 +265,7 @@ final class VideoSurveillanceEngine
                     'expression' => 'S = Σ(N · D / 8 · 3600 · h) × jours × (1 + marge)',
                     'variables' => 'N (caméras), D [Mbit/s], h (heures enregistrées par jour)',
                     'limits' => 'Débit supposé constant.',
+                    'standard_ref' => 'Calcul arithmétique (IEC 62676-4 pour les besoins)',
                 ],
                 [
                     'code' => 'VIDEO_POE',

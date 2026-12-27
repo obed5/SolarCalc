@@ -26,7 +26,7 @@ import {
     Tabs,
 } from '@/components/ui/Primitives';
 import { IssuePanel, type FormulaReference } from '@/components/domain/IssuePanel';
-import type { CalculationRun, EngineIssue, NormProfile } from '@/types';
+import type { CalculationRun, EngineIssue, NormProfile, StandardRef } from '@/types';
 import { formatNumber } from '@/lib/format';
 
 interface CalculatorsProps {
@@ -42,6 +42,7 @@ interface CalcApiResponse {
     inputs?: Record<string, unknown>;
     units?: Record<string, string>;
     formulas?: FormulaReference[];
+    standards?: StandardRef[];
     outputs: Record<string, unknown>;
     assumptions: EngineIssue[];
     missing_data: EngineIssue[];
@@ -206,6 +207,7 @@ export default function CalculatorsIndex({
               inputs_json: result.inputs ?? {},
               units_json: result.units ?? {},
               formulas_json: result.formulas ?? [],
+              standards: result.standards ?? [],
               assumptions_json: result.assumptions ?? [],
               missing_data_json: result.missing_data ?? [],
               warnings_json: result.warnings ?? [],

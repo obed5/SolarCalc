@@ -8,7 +8,8 @@ import { CitySolarNote } from '@/components/domain/CitySolarNote';
 import { changeCity, changeHsp } from '@/lib/citySolar';
 import { TERMS, describeOption } from '@/lib/glossary';
 import { ApplianceLibraryPicker } from '@/components/domain/ApplianceLibraryPicker';
-import type { ApplianceTemplate } from '@/types';
+import { StandardRefs } from '@/components/domain/StandardRefs';
+import type { ApplianceTemplate, StandardRef } from '@/types';
 import { AlertBanner, Badge, Button, Card, CheckboxField, InputField, KpiCard, SelectField } from '@/components/ui/Primitives';
 import { FinancialSummary, type FinancialOutputs } from '@/components/domain/FinancialSummary';
 import { formatMoney, formatNumber } from '@/lib/format';
@@ -62,6 +63,7 @@ const STEP_FIELDS: Record<number, string[]> = {
 };
 
 interface Preview {
+    standards: Array<{ calculation: string; standards: StandardRef[] }>;
     energy: { daily_energy_kwh: number | null; demand_power_w: number | null; peak_startup_power_w: number | null; night_share_pct: number | null };
     pv: { panel: string; panel_wp: number; required_panels: number; panels: number; installed_kwp: number; required_kwp: number | null; annual_production_kwh: number | null; roof_area_m2: number | null };
     battery: { model: string; required_modules: number; modules: number; installed_kwh: number; required_kwh: number | null; bus_voltage_v: number } | null;
@@ -691,6 +693,13 @@ export default function QuickSizingCreate({
                                 <p className="mt-2 text-[11px] text-warning">Prix manquant au catalogue : {preview.estimate.missing_prices.join(', ')}.</p>
                             )}
                         </Card>
+                    </div>
+
+                    <div>
+                        <h2 className="mb-2 font-heading text-sm font-bold text-text">Normes de référence</h2>
+                        <div className="grid gap-3 lg:grid-cols-2">
+                            {preview.standards.map((g) => <StandardRefs key={g.calculation} title={g.calculation} standards={g.standards} />)}
+                        </div>
                     </div>
 
                     {preview.financial && (

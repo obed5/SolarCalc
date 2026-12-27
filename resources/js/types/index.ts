@@ -189,6 +189,16 @@ export interface FormulaSpec {
     standard_ref?: string;
 }
 
+export interface StandardRef {
+    id: string;
+    code: string;
+    edition: string;
+    title: string;
+    role: 'applied' | 'method' | 'verify';
+    role_label: string;
+    use: string;
+}
+
 export interface CalculationRun {
     id: number;
     uuid?: string;
@@ -200,6 +210,7 @@ export interface CalculationRun {
     inputs_json: Record<string, unknown>;
     units_json: Record<string, string>;
     formulas_json?: FormulaSpec[] | null;
+    standards?: StandardRef[];
     assumptions_json: EngineIssue[];
     missing_data_json: EngineIssue[];
     warnings_json: EngineIssue[];

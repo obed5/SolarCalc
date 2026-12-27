@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/icons';
 import type { CalculationRun } from '@/types';
 import { Badge, Card } from '@/components/ui/Primitives';
+import { StandardRefs } from '@/components/domain/StandardRefs';
 import { formatDateTime, RUN_STATUS_META } from '@/lib/format';
 
 export interface FormulaReference {
@@ -62,6 +63,8 @@ export function IssuePanel({
             </div>
 
             <div className="mt-3 space-y-2.5 text-xs">
+                {(run.standards?.length ?? 0) > 0 && <StandardRefs standards={run.standards ?? []} />}
+
                 {run.errors_json.length > 0 && (
                     <div className="rounded border border-danger/30 border-l-3 border-l-danger bg-danger-soft p-3">
                         <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-danger">
